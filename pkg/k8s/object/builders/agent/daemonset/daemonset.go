@@ -12,6 +12,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	instanav1 "github.com/instana/instana-agent-operator/api/v1"
 	"github.com/instana/instana-agent-operator/pkg/hash"
@@ -170,8 +171,16 @@ func (d *daemonSetBuilder) getEnvVars() []corev1.EnvVar {
 	}
 
 	// Add user-defined environment variables from the pod.env field
-	// These will overwrite any existing variables with the same name
+	// These will overwrite any existing variables with the same name, except INSTANA_AGENT_NON_ROOT, which only
+	// spec.nonRoot.enabled sets
 	for _, envVar := range d.InstanaAgent.Spec.Agent.Pod.Env {
+		if envVar.Name == "INSTANA_AGENT_NON_ROOT" {
+			logf.Log.WithName("instana-agent-daemonset-builder").Info(
+				"Ignoring INSTANA_AGENT_NON_ROOT in spec.agent.pod.env, the value is set by spec.nonRoot.enabled",
+				"podEnvValue", envVar.Value,
+			)
+			continue
+		}
 		envVarMap[envVar.Name] = envVar
 	}
 
@@ -255,9 +264,10 @@ func (d *daemonSetBuilder) getTolerations() []corev1.Toleration {
 	}
 }
 
-// nonRootCapabilities is the exact set of Linux capabilities required by the agent
-// when running in non-root mode, mirroring the --cap-add flags in the docker run command.
+// nonRootCapabilities is the exact set of Linux capabilities the agent container gets in non-root mode.
+// All other capabilities, including the runtime defaults, are dropped.
 var nonRootCapabilities = []corev1.Capability{
+	"CHOWN",
 	"AUDIT_WRITE",
 	"DAC_READ_SEARCH",
 	"DAC_OVERRIDE",
@@ -276,8 +286,8 @@ var nonRootCapabilities = []corev1.Capability{
 }
 
 func (d *daemonSetBuilder) getSecurityContext() *corev1.SecurityContext {
-	if pointer.DerefOrDefault(d.Spec.Agent.NonRoot.Enabled, false) {
-		// Non-root mode: drop privileged, grant explicit capabilities.
+	if pointer.DerefOrDefault(d.Spec.NonRoot.Enabled, false) {
+		// Non-root mode: drop privileged and all capabilities, then add back only the ones needed.
 		// AllowPrivilegeEscalation must be true so that setpriv --ambient-caps
 		// in launch-agent.sh can promote capabilities to the ambient set and
 		// have them survive exec into the non-root JVM process.
@@ -285,7 +295,8 @@ func (d *daemonSetBuilder) getSecurityContext() *corev1.SecurityContext {
 			Privileged:               pointer.To(false),
 			AllowPrivilegeEscalation: pointer.To(true),
 			Capabilities: &corev1.Capabilities{
-				Add: nonRootCapabilities,
+				Drop: []corev1.Capability{"ALL"},
+				Add:  nonRootCapabilities,
 			},
 		}
 	}

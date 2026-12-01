@@ -1183,9 +1183,9 @@ func baseAgentForSecurityContextTest(nonRootEnabled *bool) *instanav1.InstanaAge
 				Key:          "test-key",
 				EndpointHost: "test-host",
 				EndpointPort: "443",
-				NonRoot:      instanav1.NonRootSpec{Enabled: nonRootEnabled},
 			},
 			Cluster: instanav1.Name{Name: "test-cluster"},
+			NonRoot: instanav1.NonRootSpec{Enabled: nonRootEnabled},
 		},
 	}
 }
@@ -1254,17 +1254,22 @@ func TestGetSecurityContext_NonRootMode_Capabilities(t *testing.T) {
 		"non-root mode: AllowPrivilegeEscalation should be true",
 	)
 
-	// Capabilities.Drop must not be set
+	// All capabilities are dropped first, so only the added ones are present
 	require.NotNil(t, sc.Capabilities)
-	assert.Nil(t, sc.Capabilities.Drop, "non-root mode: Capabilities.Drop should not be set")
+	assert.Equal(
+		t,
+		[]corev1.Capability{"ALL"},
+		sc.Capabilities.Drop,
+		"non-root mode: Capabilities.Drop should be ALL",
+	)
 
-	// Exactly the 15 capabilities from the docker run command — hardcoded ground truth
+	// Exactly the 16 capabilities — hardcoded ground truth
 	expectedCaps := []corev1.Capability{
-		"AUDIT_WRITE", "DAC_READ_SEARCH", "DAC_OVERRIDE", "FOWNER", "KILL",
+		"AUDIT_WRITE", "CHOWN", "DAC_READ_SEARCH", "DAC_OVERRIDE", "FOWNER", "KILL",
 		"NET_ADMIN", "NET_RAW", "SETPCAP", "SETUID", "SETGID",
 		"SYS_ADMIN", "SYS_CHROOT", "SYS_PTRACE", "SYS_RESOURCE", "SYSLOG",
 	}
-	assert.Len(t, sc.Capabilities.Add, 15, "non-root mode: exactly 15 capabilities required")
+	assert.Len(t, sc.Capabilities.Add, 16, "non-root mode: exactly 16 capabilities required")
 	assert.ElementsMatch(t, expectedCaps, sc.Capabilities.Add)
 }
 
@@ -1303,5 +1308,5 @@ func TestBuild_SecurityContext_InDaemonSet_NonRootMode(t *testing.T) {
 	assert.False(t, *sc.Privileged)
 	assert.True(t, *sc.AllowPrivilegeEscalation)
 	require.NotNil(t, sc.Capabilities)
-	assert.Len(t, sc.Capabilities.Add, 15)
+	assert.Len(t, sc.Capabilities.Add, 16)
 }

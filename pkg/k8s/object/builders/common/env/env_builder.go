@@ -313,10 +313,12 @@ func (e *envBuilder) build(envVar EnvVar) *corev1.EnvVar {
 		}
 		return nil
 	case InstanaAgentNonRootEnv:
-		return boolToEnvVar(
-			"INSTANA_AGENT_NON_ROOT",
-			pointer.DerefOrDefault(e.agent.Spec.Agent.NonRoot.Enabled, false),
-		)
+		return &corev1.EnvVar{
+			Name: "INSTANA_AGENT_NON_ROOT",
+			Value: strconv.FormatBool(
+				pointer.DerefOrDefault(e.agent.Spec.NonRoot.Enabled, false),
+			),
+		}
 	default:
 		panic(errors.New("unknown environment variable requested"))
 	}

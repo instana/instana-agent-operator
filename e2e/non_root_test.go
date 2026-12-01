@@ -7,6 +7,7 @@ package e2e
 import (
 	"bytes"
 	"context"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -21,6 +22,7 @@ import (
 // nonRootCapabilities is the expected set of capabilities when nonRoot.enabled=true,
 // mirroring the operator's nonRootCapabilities var in daemonset.go.
 var expectedNonRootCapabilities = []string{
+	"CHOWN",
 	"AUDIT_WRITE",
 	"DAC_READ_SEARCH",
 	"DAC_OVERRIDE",
@@ -42,7 +44,7 @@ func TestNonRootMode(t *testing.T) {
 	CollectOperatorLogsOnFailure(t)
 
 	agent := NewAgentCr()
-	agent.Spec.Agent.NonRoot = v1.NonRootSpec{
+	agent.Spec.NonRoot = v1.NonRootSpec{
 		Enabled: pointer.To(true),
 	}
 
@@ -62,7 +64,7 @@ func TestNonRootMode(t *testing.T) {
 // ValidateNonRootSecurityContext verifies that the agent container SecurityContext has:
 //   - privileged: false
 //   - allowPrivilegeEscalation: true
-//   - capabilities.add containing all 15 required non-root capabilities
+//   - capabilities.add containing all 16 required non-root capabilities
 func ValidateNonRootSecurityContext() features.Func {
 	return func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
 		t.Log("Validating non-root SecurityContext on agent pod")
@@ -101,7 +103,7 @@ func ValidateNonRootSecurityContext() features.Func {
 			t.Log("allowPrivilegeEscalation=true ✓")
 		}
 
-		// all 15 expected capabilities must be present
+		// all 16 expected capabilities must be present
 		if sc.Capabilities == nil {
 			t.Fatal("Capabilities is nil on agent container SecurityContext")
 		}
@@ -165,7 +167,8 @@ func ValidateNonRootEnvVar() features.Func {
 			t.Logf("INSTANA_AGENT_NON_ROOT=%s ✓", val)
 		}
 
-		// also verify the agent process is running as non-root user
+		// Read the effective UID of the agent JVM from /proc/<pid>/status. The pid comes from
+		// agent.pid in this container's own filesystem, so with hostPID it cannot name another pod's JVM.
 		stdout.Reset()
 		stderr.Reset()
 		if err := r.ExecInPod(
@@ -173,16 +176,26 @@ func ValidateNonRootEnvVar() features.Func {
 			cfg.Namespace(),
 			pods.Items[0].Name,
 			"instana-agent",
-			[]string{"sh", "-c", "stat -c %U /proc/$(pgrep -o -f 'karaf.home=.*instana')"},
+			[]string{
+				"sh",
+				"-c",
+				`P=$(cat /opt/instana/agent/agent.pid) && grep '^Uid:' /proc/$P/status | cut -f3`,
+			},
 			&stdout,
 			&stderr,
-		); err == nil {
-			user := strings.TrimSpace(stdout.String())
-			if user == "root" {
-				t.Errorf("Agent process is running as root, expected non-root user")
-			} else {
-				t.Logf("Agent process running as non-root user: %s ✓", user)
-			}
+		); err != nil {
+			t.Log(stderr.String())
+			t.Fatal("Failed to read the agent process UID:", err)
+		}
+
+		uid, err := strconv.Atoi(strings.TrimSpace(stdout.String()))
+		if err != nil {
+			t.Errorf("Agent process effective UID is not numeric: %q", stdout.String())
+		}
+		if uid == 0 {
+			t.Errorf("Agent process is running as root (effective UID 0), expected non-root")
+		} else {
+			t.Logf("Agent process effective UID running as non-root %d ✓", uid)
 		}
 
 		return ctx
