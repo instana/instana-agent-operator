@@ -12,6 +12,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	instanav1 "github.com/instana/instana-agent-operator/api/v1"
 	"github.com/instana/instana-agent-operator/pkg/hash"
@@ -140,6 +141,7 @@ func (d *daemonSetBuilder) getEnvVars() []corev1.EnvVar {
 		env.K8sServiceDomainEnv,
 		env.EnableAgentSocketEnv,
 		env.NamespacesDetailsPathEnv,
+		env.InstanaAgentNonRootEnv,
 	)
 
 	// Create a map to track environment variables by name to ensure no duplicates
@@ -169,8 +171,16 @@ func (d *daemonSetBuilder) getEnvVars() []corev1.EnvVar {
 	}
 
 	// Add user-defined environment variables from the pod.env field
-	// These will overwrite any existing variables with the same name
+	// These will overwrite any existing variables with the same name, except INSTANA_AGENT_NON_ROOT, which only
+	// spec.nonRoot.enabled sets
 	for _, envVar := range d.InstanaAgent.Spec.Agent.Pod.Env {
+		if envVar.Name == "INSTANA_AGENT_NON_ROOT" {
+			logf.Log.WithName("instana-agent-daemonset-builder").Info(
+				"Ignoring INSTANA_AGENT_NON_ROOT in spec.agent.pod.env, the value is set by spec.nonRoot.enabled",
+				"podEnvValue", envVar.Value,
+			)
+			continue
+		}
 		envVarMap[envVar.Name] = envVar
 	}
 
@@ -253,6 +263,49 @@ func (d *daemonSetBuilder) getTolerations() []corev1.Toleration {
 		return d.zone.Tolerations
 	}
 }
+
+// nonRootCapabilities is the exact set of Linux capabilities the agent container gets in non-root mode.
+// All other capabilities, including the runtime defaults, are dropped.
+var nonRootCapabilities = []corev1.Capability{
+	"CHOWN",
+	"AUDIT_WRITE",
+	"DAC_READ_SEARCH",
+	"DAC_OVERRIDE",
+	"FOWNER",
+	"KILL",
+	"NET_ADMIN",
+	"NET_RAW",
+	"SETPCAP",
+	"SETUID",
+	"SETGID",
+	"SYS_ADMIN",
+	"SYS_CHROOT",
+	"SYS_PTRACE",
+	"SYS_RESOURCE",
+	"SYSLOG",
+}
+
+func (d *daemonSetBuilder) getSecurityContext() *corev1.SecurityContext {
+	if pointer.DerefOrDefault(d.Spec.NonRoot.Enabled, false) {
+		// Non-root mode: drop privileged and all capabilities, then add back only the ones needed.
+		// AllowPrivilegeEscalation must be true so that setpriv --ambient-caps
+		// in launch-agent.sh can promote capabilities to the ambient set and
+		// have them survive exec into the non-root JVM process.
+		return &corev1.SecurityContext{
+			Privileged:               pointer.To(false),
+			AllowPrivilegeEscalation: pointer.To(true),
+			Capabilities: &corev1.Capabilities{
+				Drop: []corev1.Capability{"ALL"},
+				Add:  nonRootCapabilities,
+			},
+		}
+	}
+	// Root mode (default): privileged container, unchanged from existing behaviour.
+	return &corev1.SecurityContext{
+		Privileged: pointer.To(true),
+	}
+}
+
 func (d *daemonSetBuilder) getLivenessProbe() *corev1.Probe {
 	// If user provided a custom liveness probe, use it
 	if d.Spec.Agent.Pod.LivenessProbe != nil {
@@ -315,12 +368,10 @@ func (d *daemonSetBuilder) build() *appsv1.DaemonSet {
 							ImagePullPolicy: d.Spec.Agent.PullPolicy,
 							VolumeMounts:    append(volumeMounts, userVolumeMounts...),
 							Env:             d.getEnvVars(),
-							SecurityContext: &corev1.SecurityContext{
-								Privileged: pointer.To(true),
-							},
-							LivenessProbe: d.getLivenessProbe(),
-							Resources:     d.Spec.Agent.Pod.ResourceRequirements.GetOrDefault(),
-							Ports:         d.portsBuilder.GetContainerPorts(),
+							SecurityContext: d.getSecurityContext(),
+							LivenessProbe:   d.getLivenessProbe(),
+							Resources:       d.Spec.Agent.Pod.ResourceRequirements.GetOrDefault(),
+							Ports:           d.portsBuilder.GetContainerPorts(),
 						},
 					},
 					Tolerations: d.getTolerations(),

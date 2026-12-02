@@ -75,6 +75,7 @@ const (
 	ControlPlaneCAFileEnv
 	RestClientHostAllowlistEnv
 	CrdMonitoring
+	InstanaAgentNonRootEnv
 )
 
 type EnvBuilder interface {
@@ -129,7 +130,8 @@ func (e *envBuilder) isSecret(envVar EnvVar) bool {
 		InstanaAgentPodNameEnv, PodNameEnv, PodIPEnv, PodUIDEnv, PodNamespaceEnv,
 		K8sServiceDomainEnv, EnableAgentSocketEnv, NamespacesDetailsPathEnv, NodeNameEnv,
 		InstanaOpenTelemetryGRPCEnabled, InstanaOpenTelemetryGRPCPort,
-		InstanaOpenTelemetryHTTPEnabled, InstanaOpenTelemetryHTTPPort, CrdMonitoring:
+		InstanaOpenTelemetryHTTPEnabled, InstanaOpenTelemetryHTTPPort, CrdMonitoring,
+		InstanaAgentNonRootEnv:
 		return false
 	default:
 		return false
@@ -310,6 +312,13 @@ func (e *envBuilder) build(envVar EnvVar) *corev1.EnvVar {
 			)
 		}
 		return nil
+	case InstanaAgentNonRootEnv:
+		return &corev1.EnvVar{
+			Name: "INSTANA_AGENT_NON_ROOT",
+			Value: strconv.FormatBool(
+				pointer.DerefOrDefault(e.agent.Spec.NonRoot.Enabled, false),
+			),
+		}
 	default:
 		panic(errors.New("unknown environment variable requested"))
 	}

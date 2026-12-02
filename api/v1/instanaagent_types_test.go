@@ -35,6 +35,7 @@ func TestInstanaAgent_Default(t *testing.T) {
 				},
 			},
 		},
+		NonRoot: NonRootSpec{Enabled: pointer.To(true)},
 		Rbac: Create{
 			Create: pointer.To(false),
 		},
@@ -97,6 +98,7 @@ func TestInstanaAgent_Default(t *testing.T) {
 						},
 					},
 				},
+				NonRoot: NonRootSpec{Enabled: pointer.To(false)},
 				Rbac: Create{
 					Create: pointer.To(true),
 				},
