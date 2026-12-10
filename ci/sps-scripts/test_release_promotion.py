@@ -409,6 +409,8 @@ source "{SCRIPTS}/run-promotion.sh"
         preflight = (SCRIPTS / "preflight-release.sh").read_text()
         self.assertIn(".token | strings | select(length > 0)", preflight)
         self.assertNotIn("get_secret redhat-pyxis-api-token", preflight)
+        self.assertIn("--certification-component-id=", preflight)
+        self.assertNotIn("--certification-project-id", preflight)
 
 
     def test_preflight_installer_and_promotion_invocation(self):

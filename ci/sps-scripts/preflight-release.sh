@@ -16,7 +16,7 @@ RC=0
 preflight --version
 preflight check container "quay.io/redhat-isv-containers/5e961c2c93604e02afa9ebdf:${VERSION}" \
   --docker-config "${AUTH_DIR}/config.json" --artifacts "${WORKSPACE}/preflight-output" \
-  --certification-project-id=5e961c2c93604e02afa9ebdf --submit --pyxis-api-token="${TOKEN}" || RC=$?
+  --certification-component-id=5e961c2c93604e02afa9ebdf --submit --pyxis-api-token="${TOKEN}" || RC=$?
 COS_BUCKET=$(get_env cos-bucket-name)
 COS_REGION=$(get_env cos-region us-south)
 STATE=$(jq -er '."cos-state-path"' "${SELECTED_BOM_FILE}")
