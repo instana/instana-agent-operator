@@ -52,11 +52,13 @@ reslock_diagnose() {
 }
 
 echo "Fetching reslock runner script"
-if ! curl --fail --silent --show-error --retry 3 \
+CURL_RC=0
+curl --fail --silent --show-error --retry 3 \
   -H "Authorization: Bearer ${RESLOCK_GITHUB_TOKEN}" \
-  'https://raw.github.ibm.com/instana/reslock/main/run.sh' > "${RESLOCK_RUNNER}"; then
+  'https://raw.github.ibm.com/instana/reslock/main/run.sh' > "${RESLOCK_RUNNER}" || CURL_RC=$?
+if [[ ${CURL_RC} -ne 0 ]]; then
   echo "ERROR: could not download reslock run.sh" >&2
-  exit 1
+  exit "${CURL_RC}"
 fi
 test -s "${RESLOCK_RUNNER}" || { echo "ERROR: downloaded reslock run.sh is empty" >&2; exit 1; }
 bash -n "${RESLOCK_RUNNER}" || { echo "ERROR: downloaded reslock run.sh has syntax errors" >&2; exit 1; }
