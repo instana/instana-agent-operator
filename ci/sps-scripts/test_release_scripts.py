@@ -184,7 +184,7 @@ class StateTest(unittest.TestCase):
             validate_bom(value, STATE + "/bom.json")
 
     def test_production_cli_ignores_validation_branch_properties(self):
-        with tempfile.TemporaryDirectory(dir="/tmp/opencode") as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "bom.json"
             path.write_text(json.dumps(bom() | {"source-branch": "test-release"}))
             result = subprocess.run(
@@ -236,7 +236,7 @@ class TagReleaseTest(unittest.TestCase):
         ensure_tag(api, "instana/operator", "v2.2.24", "a" * 40)
 
     def test_draft_release_resumes_and_rejects_conflicting_asset(self):
-        with tempfile.TemporaryDirectory(dir="/tmp/opencode") as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             file = Path(tmp) / "operator.yaml"
             file.write_bytes(b"approved bytes")
             api = FakeAPI()
@@ -314,7 +314,7 @@ class CatalogTest(unittest.TestCase):
 
 class ShellTest(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="release-test-", dir="/tmp/opencode")
+        self.temp = tempfile.TemporaryDirectory(prefix="release-test-")
         self.addCleanup(self.temp.cleanup)
         self.workspace = Path(self.temp.name)
 
@@ -654,7 +654,7 @@ class ArchiveTest(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("normalize", SCRIPTS / "normalize-release-archives.py")
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        with tempfile.TemporaryDirectory(dir="/tmp/opencode") as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             chart, bundle = Path(tmp) / "chart.tgz", Path(tmp) / "bundle.zip"
             with tarfile.open(chart, "w:gz") as archive:
                 info = tarfile.TarInfo("instana-agent/Chart.yaml")
@@ -669,7 +669,7 @@ class ArchiveTest(unittest.TestCase):
             self.assertEqual(first, (chart.read_bytes(), bundle.read_bytes()))
 
     def test_marketplace_transform_preserves_catalog_contract(self):
-        with tempfile.TemporaryDirectory(dir="/tmp/opencode") as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             archive = Path(tmp) / "bundle.zip"
             with zipfile.ZipFile(archive, "w") as source:
                 source.writestr("manifests/instana-agent-operator.clusterserviceversion.yaml",
@@ -687,7 +687,7 @@ class RealRepackageTest(unittest.TestCase):
         import yaml
         root = SCRIPTS.parents[1]
         charts = root.parent / "instana-agent-charts"
-        with tempfile.TemporaryDirectory(dir="/tmp/opencode") as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
             shutil.copytree(charts / "canonical", work / "canonical")
             subprocess.run(["git", "init", str(work)], check=True, capture_output=True)
@@ -720,7 +720,7 @@ class RealRepackageTest(unittest.TestCase):
         import yaml
         root = SCRIPTS.parents[1]
         charts = root.parent / "instana-agent-charts"
-        with tempfile.TemporaryDirectory(dir="/tmp/opencode") as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
             chart = work / "fixture/instana-agent"
             shutil.copytree(charts / "canonical", chart)

@@ -9,7 +9,9 @@
   ],
   "prConcurrentLimit": 2,
   "rebaseWhen": "behind-base-branch",
-  "dependencyDashboard": true,
+  "dependencyDashboard": {
+    "enabled": true
+  },
   "baseBranchPatterns": [
     "main"
   ],
