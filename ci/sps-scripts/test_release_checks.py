@@ -201,8 +201,11 @@ class RealRepackageTest(unittest.TestCase):
             staged_yaml.write_text(manifest)
             staged_zip = work / "staged.zip"
             csv = {"kind": "ClusterServiceVersion", "metadata": {"annotations": {"containerImage": dev_ref}},
-                   "spec": {"version": VERSION, "replaces": "instana-agent-operator.v2.2.23", "install": {"spec": {
-                       "deployments": [{"spec": {"template": {"spec": {"containers": [{"image": dev_ref}]}}}}]}}}}
+                   "spec": {"version": VERSION, "replaces": "instana-agent-operator.v2.2.23",
+                            "relatedImages": [{"name": "manager", "image": dev_ref}],
+                            "install": {"spec": {
+                                "deployments": [{"spec": {"template": {"spec": {
+                                    "containers": [{"image": dev_ref}]}}}}]}}}}
             with zipfile.ZipFile(staged_zip, "w") as archive:
                 archive.writestr("manifests/instana-agent-operator.clusterserviceversion.yaml", yaml.safe_dump(csv))
             env = dict(os.environ, PATH=os.environ["RELEASE_TEST_TOOL_DIR"] + ":" + os.environ["PATH"],

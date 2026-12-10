@@ -18,5 +18,6 @@ helm lint "${TGZ}"
 helm template release-smoke "${TGZ}" > "${OUT}/rendered.yaml"
 helm template release-smoke "${TGZ}" --set-json 'controllerManager.image=null' > "${OUT}/fallback.yaml"
 python3 "${SCRIPT_DIR}/validate-public-artifacts.py" "${VERSION}" "${YAML}" "${OUT}" \
-  "$(jq -er '."previous-version"' "${SELECTED_BOM_FILE}")"
+  "$(jq -er '."previous-version"' "${SELECTED_BOM_FILE}")" \
+  "$(jq -er '.images["operator-manifest-digest"]' "${SELECTED_BOM_FILE}")"
 echo "Public artifacts passed offline render and structural smoke tests"

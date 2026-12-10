@@ -22,9 +22,11 @@ def deployment_image(docs, expected, version):
         raise ValueError("Operator version label mismatch")
 
 
-def validate(version, manifest, output, previous):
+def validate(version, manifest, output, previous, digest):
     output = Path(output)
     expected = f"icr.io/instana/instana-agent-operator:{version}"
+    # OLM catalogs require the operator image pinned by digest.
+    pinned = f"icr.io/instana/instana-agent-operator@{digest}"
     for path in (Path(manifest), output / "rendered.yaml", output / "fallback.yaml"):
         deployment_image(documents(path), expected, version)
     chart = yaml.safe_load((output / "instana-agent/Chart.yaml").read_text())
@@ -40,8 +42,9 @@ def validate(version, manifest, output, previous):
         raise ValueError("CSV replaces does not match the frozen predecessor")
     deployments = csv["spec"]["install"]["spec"]["deployments"]
     images = [c["image"] for d in deployments for c in d["spec"]["template"]["spec"]["containers"]]
-    if expected not in images or csv["metadata"]["annotations"]["containerImage"] != expected:
-        raise ValueError("Wrong public CSV image")
+    related = [i["image"] for i in csv["spec"].get("relatedImages", [])]
+    if pinned not in images or csv["metadata"]["annotations"]["containerImage"] != pinned or pinned not in related:
+        raise ValueError("Wrong public CSV image: the operator image must be pinned by digest")
     crds = [d for p in (output / "instana-agent/crds").glob("*") for d in documents(p)]
     if not {"agents.instana.io", "agentsremote.instana.io"} <= {d["metadata"]["name"] for d in crds}:
         raise ValueError("Missing chart CRDs")

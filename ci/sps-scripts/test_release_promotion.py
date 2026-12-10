@@ -3,6 +3,7 @@
 Run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s ci/sps-scripts -v
 """
 
+import importlib.util
 import json
 from pathlib import Path
 import tempfile
@@ -503,6 +504,70 @@ copy_version() {{
 {phase}
 ''')
 
+
+    def test_olm_bundle_pins_operator_digest(self):
+        script = (SCRIPTS / "repackage-helm.sh").read_text()
+        segment = "sed -i" + script.split("\nsed -i", 1)[1].split(
+            'set_env repackaged-operator-yaml "${OPERATOR_YAML}"', 1)[0]
+        dev_ref = "icr.io/instana-agent-dev/instana-agent-operator:2.2.24-cand"
+        digest = "sha256:" + "c" * 64
+        self.bash(f'''
+set_env() {{ :; }}
+zip() {{ cp -r . "$WORKSPACE/zipped"; }}
+PUBLIC_REPO=icr.io/instana/instana-agent-operator
+PUBLIC_REF="$PUBLIC_REPO:2.2.24"
+OPERATOR_MANIFEST_DIGEST={digest}
+DEV_REF={dev_ref}
+OPERATOR_OUT_DIR="$WORKSPACE/out"
+OPERATOR_YAML="$OPERATOR_OUT_DIR/instana-agent-operator.yaml"
+OLM_UNPACK_DIR="$WORKSPACE/unpack"
+OLM_ZIP="$WORKSPACE/olm.zip"
+STAGED_OLM="$WORKSPACE/staged.zip"
+mkdir -p "$OPERATOR_OUT_DIR" "$OLM_UNPACK_DIR"
+echo "image: $DEV_REF" > "$OPERATOR_YAML"
+echo "containerImage: $DEV_REF" > "$OLM_UNPACK_DIR/csv.yaml"
+{segment}
+''')
+        self.assertEqual((self.workspace / "out/instana-agent-operator.yaml").read_text(),
+                         "image: icr.io/instana/instana-agent-operator:2.2.24\n")
+        self.assertEqual((self.workspace / "zipped/csv.yaml").read_text(),
+                         f"containerImage: icr.io/instana/instana-agent-operator@{digest}\n")
+
+    def test_public_csv_must_pin_operator_image_by_digest(self):
+        import yaml
+        spec = importlib.util.spec_from_file_location("validate_public", SCRIPTS / "validate-public-artifacts.py")
+        validate_public = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(validate_public)
+        validate = validate_public.validate
+
+        repo, version, digest = "icr.io/instana/instana-agent-operator", "2.2.24", "sha256:" + "c" * 64
+        for ref, ok in ((f"{repo}@{digest}", True), (f"{repo}:{version}", False)):
+            with self.subTest(ref=ref), tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp)
+                deployment = {"kind": "Deployment", "metadata": {
+                    "name": "instana-agent-controller-manager",
+                    "labels": {"app.kubernetes.io/operator-version": version}},
+                    "spec": {"template": {"spec": {"containers": [{"image": f"{repo}:{version}"}]}}}}
+                for name in ("rendered.yaml", "fallback.yaml", "manifest.yaml"):
+                    (out / name).write_text(yaml.safe_dump(deployment))
+                (out / "instana-agent/crds").mkdir(parents=True)
+                (out / "instana-agent/Chart.yaml").write_text(
+                    yaml.safe_dump({"version": version, "appVersion": version}))
+                for crd in ("agents.instana.io", "agentsremote.instana.io"):
+                    (out / f"instana-agent/crds/{crd}.yaml").write_text(
+                        yaml.safe_dump({"metadata": {"name": crd}}))
+                (out / "olm/manifests").mkdir(parents=True)
+                (out / "olm/manifests/a.clusterserviceversion.yaml").write_text(yaml.safe_dump({
+                    "metadata": {"annotations": {"containerImage": ref}},
+                    "spec": {"version": version, "replaces": "instana-agent-operator.v2.2.23",
+                             "relatedImages": [{"name": "manager", "image": ref}],
+                             "install": {"spec": {"deployments": [
+                                 {"spec": {"template": {"spec": {"containers": [{"image": ref}]}}}}]}}}}))
+                if ok:
+                    validate(version, out / "manifest.yaml", out, "2.2.23", digest)
+                else:
+                    with self.assertRaisesRegex(ValueError, "pinned by digest"):
+                        validate(version, out / "manifest.yaml", out, "2.2.23", digest)
 
     def test_latest_guard_compares_version_tags_not_image_label(self):
         script = (SCRIPTS / "promote-images.sh").read_text()

@@ -122,11 +122,14 @@ verify_sha256 "${STAGED_OLM}" "$(jq -er '.checksums["olm-bundle"]' "${BOM_FILE}"
 OLM_UNPACK_DIR=$(mktemp -d "${OPERATOR_OUT_DIR}/olm-unpack-XXXXXX")
 unzip -q "${STAGED_OLM}" -d "${OLM_UNPACK_DIR}"
 
-# Candidate-specific readable tags become the public semantic-version tag.
+# Candidate-specific readable tags become the public semantic-version tag in the operator YAML.
 sed -i "s|${DEV_REF}|${PUBLIC_REF}|g" \
   "${OPERATOR_YAML}"
+# The OLM bundle must pin the operator image by digest: the certified-operators
+# digest-pinning check rejects tags (the legacy pipeline always built it with the digest).
+PUBLIC_DIGEST_REF="${PUBLIC_REPO}@${OPERATOR_MANIFEST_DIGEST}"
 find "${OLM_UNPACK_DIR}" -type f -exec \
-  sed -i "s|${DEV_REF}|${PUBLIC_REF}|g" {} +
+  sed -i "s|${DEV_REF}|${PUBLIC_DIGEST_REF}|g" {} +
 
 (cd "${OLM_UNPACK_DIR}" && zip -qr "${OLM_ZIP}" .)
 rm -rf "${OLM_UNPACK_DIR}"
