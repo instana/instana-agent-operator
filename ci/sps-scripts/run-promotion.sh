@@ -40,6 +40,7 @@ VERSION=$(jq -er '.version' "${SELECTED_BOM_FILE}")
 export PUBLIC_HELM_TGZ="${WORKSPACE}/helm-public/instana-agent-${VERSION}.tgz"
 export PUBLIC_OLM_ZIP="${WORKSPACE}/operator-public/olm-${VERSION}.zip"
 export PUBLIC_OPERATOR_YAML="${WORKSPACE}/operator-public/instana-agent-operator.yaml"
+export PUBLIC_IMAGES_TXT="${WORKSPACE}/operator-public/images.txt"
 release_check_pass
 promotion_step public-artifact-smoke 'Smoke-test repackaged public artifacts' bash "${SCRIPT_DIR}/smoke-public-artifacts.sh"
 export PROMOTION_PHASE=redhat

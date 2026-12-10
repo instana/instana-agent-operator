@@ -9,6 +9,7 @@ VERSION=$(jq -er '.version' "${BOM_FILE}")
 HELM_TGZ=${PUBLIC_HELM_TGZ:-$(get_env repackaged-helm-tgz)}
 OLM_ZIP=${PUBLIC_OLM_ZIP:-$(get_env repackaged-olm-zip)}
 OPERATOR_YAML=${PUBLIC_OPERATOR_YAML:-$(get_env repackaged-operator-yaml)}
+IMAGES_TXT=${PUBLIC_IMAGES_TXT:-$(get_env repackaged-images-txt)}
 export GH_TOKEN GHE_TOKEN
 GH_TOKEN=$(get_secret github-token)
 GHE_TOKEN=$(get_secret ghe-token)
@@ -70,4 +71,5 @@ if ! git -C "${PUB_DIR}/charts" diff --cached --quiet; then
 fi
 # All assets are uploaded/verified while draft. Reruns never replace public bytes.
 python3 "${SCRIPT_DIR}/release_api.py" charts-release "${BOM_FILE}" "${HELM_TGZ}"
-python3 "${SCRIPT_DIR}/release_api.py" release "${BOM_FILE}" "${OLM_ZIP}" "${OPERATOR_YAML}" "${HELM_TGZ}"
+python3 "${SCRIPT_DIR}/release_api.py" release "${BOM_FILE}" "${OLM_ZIP}" "${OPERATOR_YAML}" "${IMAGES_TXT}" \
+  "${HELM_TGZ}"

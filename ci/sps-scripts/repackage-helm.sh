@@ -135,8 +135,13 @@ find "${OLM_UNPACK_DIR}" -type f -exec \
 rm -rf "${OLM_UNPACK_DIR}"
 rm -f "${STAGED_OLM}"
 
+# Release asset listing the public images, as attached by the legacy pipeline.
+IMAGES_TXT="${OPERATOR_OUT_DIR}/images.txt"
+printf '%s\n%s\n' "${PUBLIC_REF}" "${PUBLIC_REPO}:latest" > "${IMAGES_TXT}"
+
 set_env repackaged-operator-yaml "${OPERATOR_YAML}"
 set_env repackaged-olm-zip "${OLM_ZIP}"
+set_env repackaged-images-txt "${IMAGES_TXT}"
 python3 "${SCRIPT_DIR}/normalize-release-archives.py" \
   "${HELM_OUT_DIR}/instana-agent-${VERSION}.tgz" "${OLM_ZIP}"
 

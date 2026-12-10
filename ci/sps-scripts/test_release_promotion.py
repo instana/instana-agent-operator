@@ -505,10 +505,10 @@ copy_version() {{
 ''')
 
 
-    def test_olm_bundle_pins_operator_digest(self):
+    def test_olm_bundle_pins_operator_digest_and_images_txt_is_written(self):
         script = (SCRIPTS / "repackage-helm.sh").read_text()
         segment = "sed -i" + script.split("\nsed -i", 1)[1].split(
-            'set_env repackaged-operator-yaml "${OPERATOR_YAML}"', 1)[0]
+            'set_env repackaged-images-txt "${IMAGES_TXT}"', 1)[0]
         dev_ref = "icr.io/instana-agent-dev/instana-agent-operator:2.2.24-cand"
         digest = "sha256:" + "c" * 64
         self.bash(f'''
@@ -532,6 +532,14 @@ echo "containerImage: $DEV_REF" > "$OLM_UNPACK_DIR/csv.yaml"
                          "image: icr.io/instana/instana-agent-operator:2.2.24\n")
         self.assertEqual((self.workspace / "zipped/csv.yaml").read_text(),
                          f"containerImage: icr.io/instana/instana-agent-operator@{digest}\n")
+        self.assertEqual((self.workspace / "out/images.txt").read_text(),
+                         "icr.io/instana/instana-agent-operator:2.2.24\nicr.io/instana/instana-agent-operator:latest\n")
+        self.assertIn('repackaged-images-txt', script)
+
+    def test_release_uploads_images_txt(self):
+        publish = (SCRIPTS / "publish-helm.sh").read_text()
+        self.assertIn('"${OLM_ZIP}" "${OPERATOR_YAML}" "${IMAGES_TXT}"', publish)
+        self.assertIn("PUBLIC_IMAGES_TXT", (SCRIPTS / "run-promotion.sh").read_text())
 
     def test_public_csv_must_pin_operator_image_by_digest(self):
         import yaml

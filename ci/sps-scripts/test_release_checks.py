@@ -242,7 +242,8 @@ ibmcloud() {{
 source "{SCRIPTS}/repackage-helm.sh"
 source "{SCRIPTS}/smoke-public-artifacts.sh"
 '''
-            outputs = [work / f"helm-public/instana-agent-{VERSION}.tgz", work / f"operator-public/olm-{VERSION}.zip"]
+            outputs = [work / f"helm-public/instana-agent-{VERSION}.tgz", work / f"operator-public/olm-{VERSION}.zip",
+                       work / "operator-public/images.txt"]
             subprocess.run(["bash", "-c", script], env=env, check=True, capture_output=True, text=True)
             first = [path.read_bytes() for path in outputs]
             subprocess.run(["bash", "-c", script], env=env, check=True, capture_output=True, text=True)
