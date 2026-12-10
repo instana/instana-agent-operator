@@ -1,7 +1,7 @@
 # Unified operator + Helm release pipeline
 
-Status: release-build and credential/artifact validation have run.
-The separate validation pipeline is retired; **no production promotion has run**.
+Status: release-build and production release promotion have been executed and validated
+(first production release: `v2.2.24`). The separate validation pipeline is retired.
 Existing publishers remain active until an explicitly approved cutover.
 This document records the agreed behavior, architecture, and technical contract for release build and promotion.
 
@@ -241,7 +241,7 @@ The release destinations have distinct roles:
 
 | Destination | Published content |
 |---|---|
-| Public `instana/instana-agent-operator` release | `vX.Y.Z`, OLM ZIP, operator YAML and public Helm archive |
+| Public `instana/instana-agent-operator` release | `vX.Y.Z`, OLM ZIP, operator YAML, `images.txt` and public Helm archive |
 | GHE `instana/instana-agent-charts` release | `X.Y.Z` at the frozen charts SHA, with `instana-agent-X.Y.Z.tgz` attached |
 | Public `instana/helm-charts` repository | Packaged chart contents mirrored into `instana-agent/` on `main`; no separate release page |
 
@@ -281,10 +281,10 @@ not the full GHE repository or its Git history.
 9. **Publish release pages:** first create/resume the GHE charts release at the
    frozen charts SHA and bare version tag, attaching the public Helm archive.
    Then create/resume the public operator release with its `v`-prefixed tag,
-   attaching the OLM ZIP, operator YAML and the same Helm archive.
+   attaching the OLM ZIP, operator YAML, `images.txt` and the same Helm archive.
    Both use the shared draft-first release helper. Compare existing asset bytes,
-    delete and retry unfinished `starter` assets on drafts, upload missing assets
-    and publish only after all three are complete. Completed assets with conflicting
+   delete and retry unfinished `starter` assets on drafts, upload missing assets
+   and publish only after all four are complete. Completed assets with conflicting
     bytes are never replaced, even on drafts. An already published incomplete
     release requires manual recovery rather than silently
    mutating a published release. Release notes are auto-generated in each repository;
@@ -352,8 +352,9 @@ candidate rather than rebuild/retag a different candidate under that version.
    validation pipeline is removed; promotion retains candidate/E2E/checksum gates
    and local repackaging/smoke tests before publication. Live Pyxis acceptance,
    catalog acceptance and cross-service recovery remain external checks.
-9. Approve an exact final main-branch candidate. Production promotion remains a
-   separately authorized action; **do not run it as a validation experiment**.
+9. Approve an exact final main-branch candidate. Production promotion has been executed
+   and validated in production (first release `v2.2.24`). Subsequent promotions follow
+   this standard authorized flow.
 
 ## Review and cutover order
 
