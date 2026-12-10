@@ -44,11 +44,9 @@ case "${PROMOTION_PHASE:?}" in
     ;;
   versioned)
     copy_version "icr.io/instana/instana-agent-operator:${VERSION}" "iamapikey:${ICR_KEY}"
-    rel_creds=$(get_secret icr-rel-api-key)
-    rel_username=$(jq -er '.username | strings | select(length > 0)' <<< "${rel_creds}")
-    rel_password=$(jq -er '.password | strings | select(length > 0)' <<< "${rel_creds}")
+    # Same credentials as the legacy Concourse pipeline used for the instana-rel repository.
     copy_version "icr.io/instana-rel/rel-docker-agent-local/instana-agent-operator:${VERSION}" \
-      "${rel_username}:${rel_password}"
+      "iamapikey:${ICR_KEY}"
     ;;
   latest)
     # Public version labels guard against accidentally downgrading :latest.

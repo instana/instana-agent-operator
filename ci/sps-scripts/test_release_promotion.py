@@ -490,23 +490,18 @@ copy_version quay.io/example/repo:2.2.24 fixture true
 
 
 
-    def test_release_icr_uses_json_username_and_password(self):
+    def test_release_icr_reuses_dev_api_key(self):
         script = (SCRIPTS / "promote-images.sh").read_text()
+        self.assertNotIn("icr-rel-api-key", script)
         phase = script.split("  versioned)\n", 1)[1].split("    ;;", 1)[0]
-        for creds, rc in (({"username": "release-user", "password": "release-password"}, 0),
-                          ({"username": "release-user"}, 4),
-                          ({"username": "", "password": "release-password"}, 4)):
-            with self.subTest(creds=creds):
-                self.bash(f'''
+        self.bash(f'''
 VERSION=2.2.24 ICR_KEY=fixture
-get_secret() {{ [[ $1 == icr-rel-api-key ]]; echo '{json.dumps(creds)}'; }}
+get_secret() {{ echo 'get_secret must not be called' >&2; exit 98; }}
 copy_version() {{
-  if [[ $1 == icr.io/instana-rel/* ]]; then
-    [[ $2 == release-user:release-password ]] || exit 99
-  fi
+  [[ $2 == iamapikey:fixture ]] || exit 99
 }}
 {phase}
-''', expected=rc)
+''')
 
 
 class ArchiveTest(unittest.TestCase):

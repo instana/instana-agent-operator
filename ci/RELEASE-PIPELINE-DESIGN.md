@@ -289,8 +289,9 @@ candidate rather than rebuild/retag a different candidate under that version.
 
 ## Cutover checklist and remaining external validation
 
-1. Confirm `github-token` (including publication rights), `ghe-token`, dev/public ICR
-   key permissions, `icr-rel-api-key`, Quay/Pyxis credentials, GCP write account,
+1. Confirm `github-token` (including publication rights), `ghe-token`, dev/public/rel ICR
+   key permissions (`/config/api-key` is used for all three namespaces, as in the legacy
+   Concourse pipeline), Quay/Pyxis credentials, GCP write account,
    Artifactory credentials, E2E/reslock/cluster secrets and COS IAM/retention.
 2. Ensure the existing build image contains required tools (especially preflight,
    compatible yq/Helm, skopeo, gcloud/gsutil and IBM COS plugin). Startup checks
