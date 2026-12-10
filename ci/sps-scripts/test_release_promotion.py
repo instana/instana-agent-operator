@@ -504,6 +504,29 @@ copy_version() {{
 ''')
 
 
+    def test_latest_guard_compares_version_tags_not_image_label(self):
+        script = (SCRIPTS / "promote-images.sh").read_text()
+        self.assertNotIn(".Labels.version", script)
+        phase = script.split("  latest)\n", 1)[1].split("    ;;", 1)[0]
+        for tags, rc in (('["latest", "2.2.23", "2.2.24", "f7222277fa0d"]', 0),
+                         ('["2.2.23", "v2.2.25"]', 1),
+                         ('["2.3.0"]', 1)):
+            with self.subTest(tags=tags):
+                result = self.bash(f'''
+export RELEASE_SCRIPTS="{SCRIPTS}"
+VERSION=2.2.24 ICR_KEY=fixture SRC=src
+skopeo() {{
+  case "$1" in
+    list-tags) echo '{{"Tags": {tags}}}' ;;
+    copy) echo "COPIED" ;;
+    *) exit 99 ;;
+  esac
+}}
+{phase}
+''', expected=rc)
+                self.assertEqual("COPIED" in result.stdout, rc == 0)
+
+
 class ArchiveTest(unittest.TestCase):
     def test_marketplace_transform_preserves_catalog_contract(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -49,16 +49,19 @@ case "${PROMOTION_PHASE:?}" in
       "iamapikey:${ICR_KEY}"
     ;;
   latest)
-    # Public version labels guard against accidentally downgrading :latest.
-    current=$(skopeo inspect --creds "iamapikey:${ICR_KEY}" \
-      docker://icr.io/instana/instana-agent-operator:latest | jq -er '.Labels.version')
-    python3 - "${current}" "${VERSION}" <<'PY'
+    # The :latest image label can be a git SHA (main builds also publish it), so guard against
+    # downgrades with the published version tags: no stable tag may be newer than this release.
+    tags=$(skopeo list-tags --creds "iamapikey:${ICR_KEY}" docker://icr.io/instana/instana-agent-operator)
+    TAGS_JSON="${tags}" python3 - "${VERSION}" <<'PY'
+import json
+import os
 import sys
 from pathlib import Path
-sys.path.insert(0, str(Path(__import__('os').environ['RELEASE_SCRIPTS'])))
+sys.path.insert(0, str(Path(os.environ['RELEASE_SCRIPTS'])))
 from release_api import semver
-old, new = map(semver, sys.argv[1:])
-if old is None or new is None or old > new:
+new = semver(sys.argv[1])
+published = [v for v in map(semver, json.loads(os.environ['TAGS_JSON'])['Tags']) if v is not None]
+if new is None or any(v > new for v in published):
     raise SystemExit('Refusing an invalid or downgrading latest update')
 PY
     skopeo copy --all --preserve-digests --src-creds "iamapikey:${ICR_KEY}" \
