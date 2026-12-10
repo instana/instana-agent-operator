@@ -35,6 +35,18 @@
       ],
       "datasourceTemplate": "{{datasource}}",
       "versioningTemplate": "loose"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^ci\\/sps-scripts\\/installPreflight\\.sh$/",
+        "/^installPreflight\\.sh$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>.*?) depName=(?<depName>.*?)\\s*PREFLIGHT_VERSION=\"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
+      ],
+      "datasourceTemplate": "{{#if datasource}}{{{datasource}}}{{else}}github-releases{{/if}}",
+      "versioningTemplate": "semver"
     }
   ]
 }

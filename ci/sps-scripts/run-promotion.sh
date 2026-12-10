@@ -15,6 +15,7 @@ promotion_step() {
 }
 release_check_start tools 'Install dependencies and check required promotion tools'
 dnf install -y python3-pyyaml zip unzip
+bash "${SCRIPT_DIR}/installPreflight.sh"
 for tool in jq yq helm skopeo preflight gcloud gsutil; do
   command -v "${tool}" >/dev/null || { echo "ERROR: required tool not found: ${tool}" >&2; exit 1; }
 done

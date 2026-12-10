@@ -411,6 +411,47 @@ source "{SCRIPTS}/run-promotion.sh"
         self.assertNotIn("get_secret redhat-pyxis-api-token", preflight)
 
 
+    def test_preflight_installer_and_promotion_invocation(self):
+        installer = (SCRIPTS / "installPreflight.sh").read_text()
+        self.assertIn("# renovate: datasource=github-releases depName=redhat-openshift-ecosystem/openshift-preflight", installer)
+        self.assertIn('PREFLIGHT_VERSION="1.23.0"', installer)
+
+        renovate = json.loads((SCRIPTS.parents[1] / "renovate.json").read_text())
+        matching_managers = [
+            m for m in renovate.get("customManagers", [])
+            if any("installPreflight" in pattern for pattern in m.get("managerFilePatterns", []))
+        ]
+        self.assertTrue(matching_managers)
+        import re
+        py_regex = matching_managers[0]["matchStrings"][0].replace("(?<", "(?P<")
+        match = re.search(py_regex, installer)
+        self.assertIsNotNone(match)
+        self.assertEqual(match.group("datasource"), "github-releases")
+        self.assertEqual(match.group("depName"), "redhat-openshift-ecosystem/openshift-preflight")
+        self.assertEqual(match.group("currentValue"), "1.23.0")
+
+        result = self.bash(f'''
+curl() {{
+  echo "curl called with: $@"
+  local prev=""
+  for arg in "$@"; do
+    if [[ "$prev" == "-o" ]]; then
+      touch "$arg"
+      chmod +x "$arg"
+    fi
+    prev="$arg"
+  done
+}}
+INSTALL_DIR="{self.workspace}/bin" source "{SCRIPTS}/installPreflight.sh" amd64 linux
+''')
+        self.assertIn("Installing Red Hat OpenShift Preflight 1.23.0 (linux-amd64)", result.stdout)
+        self.assertIn("preflight-linux-amd64", result.stdout)
+        self.assertTrue((self.workspace / "bin" / "preflight").exists())
+
+        promotion = (SCRIPTS / "run-promotion.sh").read_text()
+        self.assertIn('bash "${SCRIPT_DIR}/installPreflight.sh"', promotion)
+
+
     def test_image_copy_retains_digest_and_rejects_conflict(self):
         code = (SCRIPTS / "promote-images.sh").read_text().split("copy_version() {", 1)[1].split('case "${PROMOTION_PHASE', 1)[0]
         for remote, rc in (("sha256:expected", 0), ("sha256:conflict", 1)):
