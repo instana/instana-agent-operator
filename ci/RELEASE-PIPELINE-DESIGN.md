@@ -1,13 +1,20 @@
 # Unified operator + Helm release pipeline
 
-Status: release-build and credential/artifact validation have run
-(reported by the author). The separate validation pipeline is retired;
-**no production promotion has run**. Existing publishers remain active until an
-explicitly approved cutover. See the [architecture overview](RELEASE-PIPELINE-ARCHITECTURE.md)
-for review boundaries and rollout order.
-This document records the agreed behavior after the 2026-11-02 review. The
-[readiness review](RELEASE-PIPELINE-READINESS.md) retains the original log evidence
-and historical findings. No production promotion has been executed for this work.
+Status: release-build and credential/artifact validation have run.
+The separate validation pipeline is retired; **no production promotion has run**.
+Existing publishers remain active until an explicitly approved cutover.
+This document records the agreed behavior, architecture, and technical contract for release build and promotion.
+
+## Review and rollout boundaries
+
+The release-build PR adds candidate creation and async E2E. The promotion
+PR adds the production entrypoint and its pre-publication checks. Neither changes the
+existing release publishers, Concourse triggers, or chart version-file ownership.
+Retirement and deletion of legacy machinery belong to blocked cleanup PRs.
+
+The companion charts branch is also named `release-build-unified`. Both source
+repositories must contain build support before using their `main` branches for a
+candidate. For development, set both source-branch properties explicitly.
 
 ## Scope and decisions
 
@@ -55,14 +62,28 @@ predecessor the pipeline stops for an explicit initial-catalog policy decision.
 This selects a published bundle, not proof that upstream catalogs have merged it;
 verify catalog upgrade-chain readiness before release.
 
-During the historical development check, the public API reported `v2.2.23`
-(published 2026-10-30), making the next `2.2` candidate `2.2.24` at that time.
-Local GHE API credentials returned HTTP 401 during that check. Subsequent
-credential qualification in SPS was reported by the author; the local failure
-does not describe the current SPS credential status. Each build must still query
-GHE using `ghe-token`; no remote version is inferred from local tags.
+Each build queries GHE using `ghe-token`; no remote version is inferred from local tags.
 
 ## Release-build
+
+```mermaid
+flowchart TD
+    Manual[Manual SPS release-build] --> Prepare[prepare.sh: discover version and freeze sources]
+    Operator[Operator GitHub API and source] --> Prepare
+    Charts[Charts GHE API and source] --> Prepare
+    Prepare --> BOM[Candidate-scoped COS BOM]
+    BOM --> Build[build-and-stage.sh: checkout frozen SHAs and run unit tests]
+    Build --> Image[Multiarch operator image in dev ICR]
+    Build --> Artifacts[Operator YAML, OLM bundle, Helm chart in COS]
+    Image --> Complete[Record digest, checksums, build-complete]
+    Artifacts --> Complete
+    Complete --> Dispatch[Dispatch all four async scenarios]
+    Dispatch --> OCP[Operator / OCP latest]
+    Dispatch --> GKE[Operator / GKE lowest]
+    Dispatch --> HelmOCP[Helm / OCP lowest]
+    Dispatch --> HelmGKE[Helm / GKE latest]
+    OCP & GKE & HelmOCP & HelmGKE --> Evidence[Per-attempt logs/results and durable success records in COS]
+```
 
 Configuration: `ci/.pipeline-config-release-build.yaml`.
 
@@ -134,8 +155,7 @@ and build completion. It contains no mutable latest-attempt test status.
 | Helm | GKE latest | `gke-operator-latest` |
 
 This provides one OCP and one GKE per installer, with lowest/latest mixed for
-each installer. The supplied logs show both GKE clusters on 1.35.8, so provision
-the intended lower GKE version separately; changing a cluster name is not coverage.
+each installer.
 
 Each child reads the scoped BOM and frozen tests, authenticates independently,
 claims its reslock, verifies the tagged operator digest **before and after** the
@@ -177,6 +197,20 @@ four independently restartable child runs have all passed. QA and promotion use
 the candidate's successful-evidence pointers instead.
 
 ## Release-promotion
+
+```mermaid
+flowchart TD
+    Select[Manual selection of exact COS BOM path] --> Gates[validate-release.sh: BOM, checksums and four E2E passes/logs]
+    Gates --> Production[run-promotion.sh: explicitly authorized production run]
+    Production --> Conflicts[Reject conflicting versions/tags]
+    Conflicts --> PublicArtifacts[Repackage and smoke-test public artifacts locally]
+    PublicArtifacts --> RedHat[Stage Red Hat image and run preflight]
+    RedHat --> Images[Publish versioned images, preserving digests]
+    Images --> Helm[Publish Helm, public chart mirror and operator/GHE charts releases]
+    Helm --> OLM[Submit community, certified and marketplace catalog PRs]
+    OLM --> Latest[Activate public operator latest image tag]
+    Latest --> Receipt[Upload promotion receipt to candidate COS prefix]
+```
 
 Configuration: `ci/.pipeline-config-release-promotion.yaml`. One supported SPS
 `simple-execute` task runs `run-promotion.sh`; no unsupported custom task graph.
@@ -320,6 +354,18 @@ candidate rather than rebuild/retag a different candidate under that version.
    catalog acceptance and cross-service recovery remain external checks.
 9. Approve an exact final main-branch candidate. Production promotion remains a
    separately authorized action; **do not run it as a validation experiment**.
+
+## Review and cutover order
+
+1. Review operator release-build with charts support on `release-build-unified`.
+2. Review `release-promotion-unified` against `main`, which includes release-build.
+3. Qualify build, all E2E scenarios, artifact checks and isolated publication/recovery.
+4. Approve a coordinated cutover; apply/pause deployed legacy jobs and triggers.
+5. Only then merge blocked `release-cleanup-unified` PRs in both repositories.
+
+No change to deployed SPS/Concourse configuration or production execution is
+authorized by introducing these source files. Keep the original combined branches
+for reference and rollback analysis.
 
 ## Local regression checks
 
