@@ -470,6 +470,25 @@ skopeo() {{
 copy_version icr.io/instana/operator:2.2.24 fixture
 ''', expected=rc)
 
+    def test_image_copy_moves_conflicting_tag_only_when_overwrite_allowed(self):
+        code = (SCRIPTS / "promote-images.sh").read_text().split("copy_version() {", 1)[1].split('case "${PROMOTION_PHASE', 1)[0]
+        self.bash(f'''
+DIGEST=sha256:expected SRC=src ICR_KEY=fixture
+copy_version() {{{code}
+copied=false
+skopeo() {{
+  case "$1" in
+    list-tags) echo '{{"Tags":["2.2.24"]}}' ;;
+    inspect) [[ $copied == true ]] && echo sha256:expected || echo sha256:old ;;
+    copy) copied=true ;;
+  esac
+}}
+copy_version quay.io/example/repo:2.2.24 fixture true
+[[ $copied == true ]]
+''')
+
+
+
 
     def test_release_icr_uses_json_username_and_password(self):
         script = (SCRIPTS / "promote-images.sh").read_text()
