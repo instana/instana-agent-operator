@@ -8,7 +8,7 @@ Instana is an [APM solution](https://www.ibm.com/products/instana) built for mic
 
 This repository contains the Kubernetes Operator to install and manage the Instana agent.
 
-For contributors: [release pipeline architecture and rollout](ci/RELEASE-PIPELINE-ARCHITECTURE.md).
+For contributors: [release pipeline design and rollout](ci/RELEASE-PIPELINE-DESIGN.md).
 
 ### Installing
 
