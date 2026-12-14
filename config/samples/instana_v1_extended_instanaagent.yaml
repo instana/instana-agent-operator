@@ -193,6 +193,14 @@ spec:
   # The chart will try to auto-detect if the cluster is OpenShift, so you will likely not even need to set this explicitly.
   # openshift: true
 
+  # nonRoot enables non-root mode for the agent container (host agent only).
+  # When enabled, the container runs without `privileged: true` and instead uses an explicit
+  # set of Linux capabilities. The docker image's launch-agent.sh drops to the `instanaagent`
+  # user via `setpriv` when INSTANA_AGENT_NON_ROOT=true is set (injected automatically).
+  # Default is false (privileged root mode, unchanged from existing behaviour).
+  # nonRoot:
+  #   enabled: false
+
   rbac:
     # Specifies whether RBAC resources should be created
     create: true

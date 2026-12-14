@@ -307,6 +307,11 @@ type ServiceMeshSpec struct {
 	Enabled bool `json:"enabled,omitempty"`
 }
 
+type NonRootSpec struct {
+	// +kubebuilder:validation:Optional
+	Enabled *bool `json:"enabled,omitempty"`
+}
+
 type Prometheus struct {
 	// +kubebuilder:validation:Optional
 	RemoteWrite Enabled `json:"remoteWrite,omitempty"`

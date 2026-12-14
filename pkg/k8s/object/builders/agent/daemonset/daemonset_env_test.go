@@ -17,6 +17,8 @@ limitations under the License.
 package daemonset
 
 import (
+	"strconv"
+
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -394,6 +396,175 @@ func TestDaemonSetBuilder_NodeNameCanBeOverridden(t *testing.T) {
 	assert.Equal(t, 1, nodeNameCount, "NODE_NAME should appear exactly once")
 	assert.Equal(t, "custom-node-name", nodeNameValue, "Custom NODE_NAME value should be used")
 	assert.Nil(t, nodeNameValueFrom, "Custom NODE_NAME should use direct value, not ValueFrom")
+}
+
+func TestDaemonSetBuilder_NonRootEnvVar_EnabledTrue(t *testing.T) {
+	enabled := true
+	agent := &instanav1.InstanaAgent{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "test-agent",
+			Namespace: "test-namespace",
+		},
+		Spec: instanav1.InstanaAgentSpec{
+			Agent: instanav1.BaseAgentSpec{
+				Key:          "test-key",
+				EndpointHost: "test-host",
+				EndpointPort: "test-port",
+			},
+			Cluster: instanav1.Name{Name: "test-cluster"},
+			NonRoot: instanav1.NonRootSpec{Enabled: &enabled},
+		},
+	}
+
+	statusManager := status.NewAgentStatusManager(nil, nil)
+	obj := NewDaemonSetBuilder(agent, false, statusManager, false).Build()
+	if !obj.IsPresent() {
+		t.Fatal("Expected DaemonSet to be built")
+	}
+	ds := obj.Get().(*appsv1.DaemonSet)
+
+	foundNonRoot := false
+	for _, env := range ds.Spec.Template.Spec.Containers[0].Env {
+		if env.Name == "INSTANA_AGENT_NON_ROOT" {
+			foundNonRoot = true
+			assert.Equal(t, "true", env.Value)
+		}
+	}
+	assert.True(
+		t,
+		foundNonRoot,
+		"INSTANA_AGENT_NON_ROOT=true should be present when nonRoot.enabled=true",
+	)
+}
+
+func TestDaemonSetBuilder_NonRootEnvVar_EnabledFalse(t *testing.T) {
+	disabled := false
+	agent := &instanav1.InstanaAgent{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "test-agent",
+			Namespace: "test-namespace",
+		},
+		Spec: instanav1.InstanaAgentSpec{
+			Agent: instanav1.BaseAgentSpec{
+				Key:          "test-key",
+				EndpointHost: "test-host",
+				EndpointPort: "test-port",
+			},
+			Cluster: instanav1.Name{Name: "test-cluster"},
+			NonRoot: instanav1.NonRootSpec{Enabled: &disabled},
+		},
+	}
+
+	statusManager := status.NewAgentStatusManager(nil, nil)
+	obj := NewDaemonSetBuilder(agent, false, statusManager, false).Build()
+	if !obj.IsPresent() {
+		t.Fatal("Expected DaemonSet to be built")
+	}
+	ds := obj.Get().(*appsv1.DaemonSet)
+
+	foundNonRoot := false
+	for _, env := range ds.Spec.Template.Spec.Containers[0].Env {
+		if env.Name == "INSTANA_AGENT_NON_ROOT" {
+			foundNonRoot = true
+			assert.Equal(t, "false", env.Value)
+		}
+	}
+	assert.True(
+		t,
+		foundNonRoot,
+		"INSTANA_AGENT_NON_ROOT=false should be present when nonRoot.enabled=false",
+	)
+}
+
+func TestDaemonSetBuilder_NonRootEnvVar_NotSet(t *testing.T) {
+	// nonRoot field not set at all — defaults to false, env var should be "false"
+	agent := &instanav1.InstanaAgent{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "test-agent",
+			Namespace: "test-namespace",
+		},
+		Spec: instanav1.InstanaAgentSpec{
+			Agent: instanav1.BaseAgentSpec{
+				Key:          "test-key",
+				EndpointHost: "test-host",
+				EndpointPort: "test-port",
+			},
+			Cluster: instanav1.Name{Name: "test-cluster"},
+		},
+	}
+
+	statusManager := status.NewAgentStatusManager(nil, nil)
+	obj := NewDaemonSetBuilder(agent, false, statusManager, false).Build()
+	if !obj.IsPresent() {
+		t.Fatal("Expected DaemonSet to be built")
+	}
+	ds := obj.Get().(*appsv1.DaemonSet)
+
+	foundNonRoot := false
+	for _, env := range ds.Spec.Template.Spec.Containers[0].Env {
+		if env.Name == "INSTANA_AGENT_NON_ROOT" {
+			foundNonRoot = true
+			assert.Equal(t, "false", env.Value)
+		}
+	}
+	assert.True(
+		t,
+		foundNonRoot,
+		"INSTANA_AGENT_NON_ROOT=false should be present when nonRoot is unset",
+	)
+}
+
+func TestDaemonSetBuilder_NonRootEnvVar_PodEnvCannotOverrideCR(t *testing.T) {
+	tests := []struct {
+		name     string
+		crValue  bool
+		podValue string
+	}{
+		{"CR true, pod.env false", true, "false"},
+		{"CR false, pod.env true", false, "true"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			crValue := tt.crValue
+			agent := &instanav1.InstanaAgent{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:      "test-agent",
+					Namespace: "test-namespace",
+				},
+				Spec: instanav1.InstanaAgentSpec{
+					Agent: instanav1.BaseAgentSpec{
+						Key:          "test-key",
+						EndpointHost: "test-host",
+						EndpointPort: "test-port",
+						Pod: instanav1.AgentPodSpec{
+							Env: []corev1.EnvVar{
+								{Name: "INSTANA_AGENT_NON_ROOT", Value: tt.podValue},
+							},
+						},
+					},
+					Cluster: instanav1.Name{Name: "test-cluster"},
+					NonRoot: instanav1.NonRootSpec{Enabled: &crValue},
+				},
+			}
+
+			statusManager := status.NewAgentStatusManager(nil, nil)
+			obj := NewDaemonSetBuilder(agent, false, statusManager, false).Build()
+			if !obj.IsPresent() {
+				t.Fatal("Expected DaemonSet to be built")
+			}
+			ds := obj.Get().(*appsv1.DaemonSet)
+
+			var values []string
+			for _, env := range ds.Spec.Template.Spec.Containers[0].Env {
+				if env.Name == "INSTANA_AGENT_NON_ROOT" {
+					values = append(values, env.Value)
+				}
+			}
+			assert.Equal(t, []string{strconv.FormatBool(tt.crValue)}, values,
+				"INSTANA_AGENT_NON_ROOT must come from spec.nonRoot.enabled only")
+		})
+	}
 }
 
 // Made with Bob

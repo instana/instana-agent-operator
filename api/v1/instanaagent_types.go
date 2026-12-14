@@ -85,6 +85,10 @@ type InstanaAgentSpec struct {
 	// +kubebuilder:validation:Optional
 	Zones []Zone `json:"zones,omitempty"`
 
+	// NonRoot configures the agent to run as a non-root user.
+	// +kubebuilder:validation:Optional
+	NonRoot NonRootSpec `json:"nonRoot,omitempty"`
+
 	// +kubebuilder:validation:Optional
 	ServiceMesh ServiceMeshSpec `json:"serviceMesh,omitempty"`
 }
@@ -197,6 +201,8 @@ func (in *InstanaAgent) Default() {
 	// Set default value for useSecretMounts to true for all instances
 	// This is more secure as it prevents secrets from being exposed in the environment
 	optional.ValueOrDefault(&in.Spec.UseSecretMounts, pointer.To(true))
+
+	optional.ValueOrDefault(&in.Spec.NonRoot.Enabled, pointer.To(false))
 }
 
 // +kubebuilder:object:root=true
