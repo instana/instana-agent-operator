@@ -152,6 +152,7 @@ When `useSecretMounts: false`, secrets are passed as environment variables:
 When `useSecretMounts: true` (default):
 - Secrets are mounted as files in `/opt/instana/agent/etc/instana/secrets/`
 - Agent key is mounted as `/opt/instana/agent/etc/instana/secrets/INSTANA_AGENT_KEY`
+- Download key (if present in the external Secret) is mounted as `/opt/instana/agent/etc/instana/secrets/INSTANA_DOWNLOAD_KEY` (optional)
 - More secure as secrets are not exposed in the environment
 
 ## Deployment Scenarios
