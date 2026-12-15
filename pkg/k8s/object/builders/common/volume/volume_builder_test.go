@@ -25,6 +25,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 
 	instanav1 "github.com/instana/instana-agent-operator/api/v1"
+	"github.com/instana/instana-agent-operator/pkg/k8s/object/builders/common/constants"
 	"github.com/instana/instana-agent-operator/pkg/pointer"
 )
 
@@ -245,6 +246,8 @@ func TestVolumeBuilderSecretsVolume(t *testing.T) {
 		volumeName         string
 		instanaAgent       instanav1.InstanaAgent
 		expectedNumVolumes int
+		expectedItems      []corev1.KeyToPath
+		expectedOptional   *bool
 	}{
 		{
 			name:       "Should return a Secrets volume when UseSecretMounts is true",
@@ -256,6 +259,8 @@ func TestVolumeBuilderSecretsVolume(t *testing.T) {
 				},
 			},
 			expectedNumVolumes: 1,
+			expectedItems:      nil,
+			expectedOptional:   nil,
 		},
 		{
 			name:       "Should return a Secrets volume when UseSecretMounts is nil (default to true)",
@@ -265,6 +270,8 @@ func TestVolumeBuilderSecretsVolume(t *testing.T) {
 				Spec: instanav1.InstanaAgentSpec{},
 			},
 			expectedNumVolumes: 1,
+			expectedItems:      nil,
+			expectedOptional:   nil,
 		},
 		{
 			name:   "Should not return a Secrets volume when UseSecretMounts is false",
@@ -277,7 +284,7 @@ func TestVolumeBuilderSecretsVolume(t *testing.T) {
 			expectedNumVolumes: 0,
 		},
 		{
-			name:       "Should use custom KeysSecret name when specified",
+			name:       "Should map agent key and downloadKey when KeysSecret is specified",
 			volume:     SecretsVolume,
 			volumeName: "instana-secrets",
 			instanaAgent: instanav1.InstanaAgent{
@@ -289,6 +296,17 @@ func TestVolumeBuilderSecretsVolume(t *testing.T) {
 				},
 			},
 			expectedNumVolumes: 1,
+			expectedItems: []corev1.KeyToPath{
+				{
+					Key:  constants.AgentKey,
+					Path: constants.SecretFileAgentKey,
+				},
+				{
+					Key:  constants.DownloadKey,
+					Path: constants.SecretFileDownloadKey,
+				},
+			},
+			expectedOptional: pointer.To(true),
 		},
 	} {
 		t.Run(
@@ -313,6 +331,15 @@ func TestVolumeBuilderSecretsVolume(t *testing.T) {
 					} else if test.instanaAgent.Name != "" {
 						assertions.Equal(test.instanaAgent.Name, actualVolumes[0].VolumeSource.Secret.SecretName)
 					}
+
+					assertions.Equal(
+						test.expectedItems,
+						actualVolumes[0].VolumeSource.Secret.Items,
+					)
+					assertions.Equal(
+						test.expectedOptional,
+						actualVolumes[0].VolumeSource.Secret.Optional,
+					)
 				}
 			},
 		)

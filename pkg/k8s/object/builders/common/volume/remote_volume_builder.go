@@ -155,8 +155,8 @@ func (v *volumeBuilderRemote) secretsVolume() (*corev1.Volume, *corev1.VolumeMou
 		},
 	}
 
-	// Add download key mapping only if it's specified
-	if v.remoteAgent.Spec.Agent.DownloadKey != "" {
+	// Add download key mapping if specified inline or when using keysSecret
+	if v.remoteAgent.Spec.Agent.KeysSecret != "" || v.remoteAgent.Spec.Agent.DownloadKey != "" {
 		items = append(items, corev1.KeyToPath{
 			Key:  constants.DownloadKey,
 			Path: constants.SecretFileDownloadKey,
@@ -217,7 +217,7 @@ func (v *volumeBuilderRemote) secretsVolume() (*corev1.Volume, *corev1.VolumeMou
 				SecretName:  secretName,
 				DefaultMode: pointer.To[int32](0400), // Read-only for owner
 				Items:       items,
-				Optional:    pointer.To(false),
+				Optional:    pointer.To(true),
 			},
 		},
 	}

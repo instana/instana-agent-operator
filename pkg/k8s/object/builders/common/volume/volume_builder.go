@@ -357,12 +357,20 @@ func (v *volumeBuilder) secretsVolume() (*corev1.Volume, *corev1.VolumeMount) {
 	}
 
 	var items []corev1.KeyToPath
+	var optional *bool
 	if v.instanaAgent.Spec.Agent.KeysSecret != "" {
 		agentKeySecretKey := constants.AgentKey + v.backendResourceSuffix
-		items = append(items, corev1.KeyToPath{
-			Key:  agentKeySecretKey,
-			Path: constants.SecretFileAgentKey,
-		})
+		items = append(items,
+			corev1.KeyToPath{
+				Key:  agentKeySecretKey,
+				Path: constants.SecretFileAgentKey,
+			},
+			corev1.KeyToPath{
+				Key:  constants.DownloadKey,
+				Path: constants.SecretFileDownloadKey,
+			},
+		)
+		optional = pointer.To(true)
 	}
 
 	volume := corev1.Volume{
@@ -372,6 +380,7 @@ func (v *volumeBuilder) secretsVolume() (*corev1.Volume, *corev1.VolumeMount) {
 				SecretName:  secretName,
 				DefaultMode: pointer.To[int32](0400), // Read-only for owner
 				Items:       items,
+				Optional:    optional,
 			},
 		},
 	}
