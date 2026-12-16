@@ -245,18 +245,17 @@ func TestAgentSecretConfigBuild(t *testing.T) {
 			},
 		},
 		{
-			name: "Should use the v1.Secret provided key in the Backend-1.cfg when keysSecret has been specified",
+			name: "Should render the external agent key and proxy credentials in Backend-1.cfg",
 			agent: instanav1.InstanaAgent{
 				ObjectMeta: objectMeta,
 				Spec: instanav1.InstanaAgentSpec{
 					Agent: instanav1.BaseAgentSpec{
-						ProxyHost:     "proxy-host-value",
-						ProxyPort:     "proxy-port-value",
-						ProxyUser:     "proxy-user-value",
-						ProxyPassword: "proxy-password-value",
-						ProxyUseDNS:   true,
-						EndpointHost:  "main-backend-host",
-						EndpointPort:  "main-backend-port",
+						ProxyHost:    "proxy-host-value",
+						ProxyPort:    "proxy-port-value",
+						KeysSecret:   objectMeta.Name,
+						ProxyUseDNS:  true,
+						EndpointHost: "main-backend-host",
+						EndpointPort: "main-backend-port",
 					},
 					OpenTelemetry: otlp,
 				},
@@ -266,7 +265,9 @@ func TestAgentSecretConfigBuild(t *testing.T) {
 				TypeMeta:   secretType,
 				ObjectMeta: objectMeta,
 				Data: map[string][]byte{
-					"key": []byte("key-from-secret"),
+					"key":           []byte("key-from-secret"),
+					"proxyUser":     []byte("proxy-user-value"),
+					"proxyPassword": []byte("proxy-password-value"),
 				},
 			},
 			k8sBackends: []backend.K8SensorBackend{

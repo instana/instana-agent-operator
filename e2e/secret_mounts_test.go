@@ -49,10 +49,10 @@ func firstContainerOrFail(t *testing.T, pod *corev1.Pod) *corev1.Container {
 	return &pod.Spec.Containers[0]
 }
 
-func secretVolumeSourceFromPod(pod *corev1.Pod) *corev1.SecretVolumeSource {
+func secretVolumeSourceFromPod(pod *corev1.Pod) *corev1.VolumeSource {
 	for _, volume := range pod.Spec.Volumes {
-		if volume.Name == "instana-secrets" && volume.Secret != nil {
-			return volume.Secret
+		if volume.Name == "instana-secrets" && (volume.Secret != nil || volume.Projected != nil) {
+			return &volume.VolumeSource
 		}
 	}
 	return nil
@@ -111,27 +111,41 @@ func ensureSecretFilePresent(
 	ctx context.Context,
 	r *resources.Resources,
 	namespace string,
-	secretSource *corev1.SecretVolumeSource,
+	source *corev1.VolumeSource,
 	fileName string,
 ) {
 	t.Helper()
-	for _, item := range secretSource.Items {
-		if item.Path == fileName {
-			return
+	var name, key string
+	findKey := func(secretName string, items []corev1.KeyToPath) {
+		if len(items) == 0 {
+			name, key = secretName, fileName
+		}
+		for _, item := range items {
+			if item.Path == fileName {
+				name, key = secretName, item.Key
+			}
 		}
 	}
-
-	if secretSource.SecretName == "" {
-		t.Fatalf("instana-secrets volume has empty secret name")
+	if source.Secret != nil {
+		findKey(source.Secret.SecretName, source.Secret.Items)
+	} else {
+		for _, projection := range source.Projected.Sources {
+			if projection.Secret != nil {
+				findKey(projection.Secret.Name, projection.Secret.Items)
+			}
+		}
+	}
+	if name == "" {
+		t.Fatalf("instana-secrets volume does not map %s", fileName)
 	}
 
 	secret := &corev1.Secret{}
-	if err := r.Get(ctx, secretSource.SecretName, namespace, secret); err != nil {
-		t.Fatalf("failed to get secret %s: %v", secretSource.SecretName, err)
+	if err := r.Get(ctx, name, namespace, secret); err != nil {
+		t.Fatalf("failed to get secret %s: %v", name, err)
 	}
 
-	if _, exists := secret.Data[fileName]; !exists {
-		t.Errorf("secret %s does not contain expected key %s", secretSource.SecretName, fileName)
+	if _, exists := secret.Data[key]; !exists {
+		t.Errorf("secret %s does not contain expected key %s", name, key)
 	}
 }
 

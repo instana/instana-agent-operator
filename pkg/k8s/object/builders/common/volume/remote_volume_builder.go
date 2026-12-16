@@ -141,10 +141,8 @@ func (v *volumeBuilderRemote) secretsVolume() (*corev1.Volume, *corev1.VolumeMou
 		return nil, nil
 	}
 
-	volumeName := "instana-secrets"
-	secretName := v.remoteAgent.Spec.Agent.KeysSecret
-	if secretName == "" {
-		secretName = v.remoteAgent.Name
+	if name := v.remoteAgent.Spec.Agent.KeysSecret; name != "" {
+		return externalSecretsVolume(name, "")
 	}
 
 	// Create a volume with specific items for remote agent
@@ -155,8 +153,7 @@ func (v *volumeBuilderRemote) secretsVolume() (*corev1.Volume, *corev1.VolumeMou
 		},
 	}
 
-	// Add download key mapping if specified inline or when using keysSecret
-	if v.remoteAgent.Spec.Agent.KeysSecret != "" || v.remoteAgent.Spec.Agent.DownloadKey != "" {
+	if v.remoteAgent.Spec.Agent.DownloadKey != "" {
 		items = append(items, corev1.KeyToPath{
 			Key:  constants.DownloadKey,
 			Path: constants.SecretFileDownloadKey,
@@ -210,24 +207,12 @@ func (v *volumeBuilderRemote) secretsVolume() (*corev1.Volume, *corev1.VolumeMou
 		})
 	}
 
-	volume := corev1.Volume{
-		Name: volumeName,
-		VolumeSource: corev1.VolumeSource{
-			Secret: &corev1.SecretVolumeSource{
-				SecretName:  secretName,
-				DefaultMode: pointer.To[int32](0400), // Read-only for owner
-				Items:       items,
-				Optional:    pointer.To(true),
-			},
-		},
-	}
-	volumeMount := corev1.VolumeMount{
-		Name:      volumeName,
-		MountPath: constants.InstanaSecretsDirectory,
-		ReadOnly:  true,
-	}
-
-	return &volume, &volumeMount
+	return agentSecretsVolume(corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{
+		SecretName:  v.remoteAgent.Name,
+		DefaultMode: pointer.To[int32](0400),
+		Items:       items,
+		Optional:    pointer.To(false),
+	}})
 }
 
 func (v *volumeBuilderRemote) repoVolume() (*corev1.Volume, *corev1.VolumeMount) {

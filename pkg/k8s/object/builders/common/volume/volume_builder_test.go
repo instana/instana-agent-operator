@@ -246,8 +246,6 @@ func TestVolumeBuilderSecretsVolume(t *testing.T) {
 		volumeName         string
 		instanaAgent       instanav1.InstanaAgent
 		expectedNumVolumes int
-		expectedItems      []corev1.KeyToPath
-		expectedOptional   *bool
 	}{
 		{
 			name:       "Should return a Secrets volume when UseSecretMounts is true",
@@ -259,8 +257,6 @@ func TestVolumeBuilderSecretsVolume(t *testing.T) {
 				},
 			},
 			expectedNumVolumes: 1,
-			expectedItems:      nil,
-			expectedOptional:   nil,
 		},
 		{
 			name:       "Should return a Secrets volume when UseSecretMounts is nil (default to true)",
@@ -270,8 +266,6 @@ func TestVolumeBuilderSecretsVolume(t *testing.T) {
 				Spec: instanav1.InstanaAgentSpec{},
 			},
 			expectedNumVolumes: 1,
-			expectedItems:      nil,
-			expectedOptional:   nil,
 		},
 		{
 			name:   "Should not return a Secrets volume when UseSecretMounts is false",
@@ -284,7 +278,7 @@ func TestVolumeBuilderSecretsVolume(t *testing.T) {
 			expectedNumVolumes: 0,
 		},
 		{
-			name:       "Should map agent key and downloadKey when KeysSecret is specified",
+			name:       "Should project external credentials when KeysSecret is specified",
 			volume:     SecretsVolume,
 			volumeName: "instana-secrets",
 			instanaAgent: instanav1.InstanaAgent{
@@ -296,17 +290,6 @@ func TestVolumeBuilderSecretsVolume(t *testing.T) {
 				},
 			},
 			expectedNumVolumes: 1,
-			expectedItems: []corev1.KeyToPath{
-				{
-					Key:  constants.AgentKey,
-					Path: constants.SecretFileAgentKey,
-				},
-				{
-					Key:  constants.DownloadKey,
-					Path: constants.SecretFileDownloadKey,
-				},
-			},
-			expectedOptional: pointer.To(true),
 		},
 	} {
 		t.Run(
@@ -322,28 +305,75 @@ func TestVolumeBuilderSecretsVolume(t *testing.T) {
 				if len(actualVolumes) > 0 && test.volumeName != "" {
 					assertions.Equal(test.volumeName, actualVolumes[0].Name)
 
-					// Verify secret name is set correctly
 					if test.instanaAgent.Spec.Agent.KeysSecret != "" {
-						assertions.Equal(
-							test.instanaAgent.Spec.Agent.KeysSecret,
-							actualVolumes[0].VolumeSource.Secret.SecretName,
+						checkExternalSecrets(
+							t,
+							actualVolumes[0],
+							actualVolumeMounts[0],
+							"custom-secret",
+							"key",
 						)
-					} else if test.instanaAgent.Name != "" {
-						assertions.Equal(test.instanaAgent.Name, actualVolumes[0].VolumeSource.Secret.SecretName)
+					} else {
+						assertions.Nil(actualVolumes[0].Projected)
+						assertions.NotNil(actualVolumes[0].Secret)
+						assertions.Empty(actualVolumes[0].Secret.Items)
+						assertions.Nil(actualVolumes[0].Secret.Optional)
 					}
-
-					assertions.Equal(
-						test.expectedItems,
-						actualVolumes[0].VolumeSource.Secret.Items,
-					)
-					assertions.Equal(
-						test.expectedOptional,
-						actualVolumes[0].VolumeSource.Secret.Optional,
-					)
 				}
 			},
 		)
 	}
+}
+
+func TestExternalSecretsDefaultMountsWithBackendSuffix(t *testing.T) {
+	agent := &instanav1.InstanaAgent{}
+	agent.Spec.Agent.KeysSecret = "backend-keys"
+	volumes, mounts := NewVolumeBuilder(
+		agent,
+		false,
+	).WithBackendResourceSuffix("-1").
+		Build(SecretsVolume)
+	require.Len(t, volumes, 1)
+	require.Len(t, mounts, 1)
+	checkExternalSecrets(t, volumes[0], mounts[0], "backend-keys", "key-1")
+}
+
+func checkExternalSecrets(
+	t *testing.T,
+	volume corev1.Volume,
+	mount corev1.VolumeMount,
+	name, key string,
+) {
+	t.Helper()
+	require.Equal(t, "instana-secrets", volume.Name)
+	require.Equal(t, volume.Name, mount.Name)
+	require.Equal(t, constants.InstanaSecretsDirectory, mount.MountPath)
+	require.True(t, mount.ReadOnly)
+	require.Nil(t, volume.Secret)
+	require.NotNil(t, volume.Projected)
+	require.Equal(t, pointer.To[int32](0400), volume.Projected.DefaultMode)
+	require.Len(t, volume.Projected.Sources, 2)
+
+	required := volume.Projected.Sources[0].Secret
+	require.NotNil(t, required)
+	require.Equal(t, name, required.Name)
+	require.True(t, required.Optional == nil || !*required.Optional)
+	require.Equal(t, []corev1.KeyToPath{{Key: key, Path: "INSTANA_AGENT_KEY"}}, required.Items)
+
+	optional := volume.Projected.Sources[1].Secret
+	require.NotNil(t, optional)
+	require.Equal(t, name, optional.Name)
+	require.Equal(t, pointer.To(true), optional.Optional)
+	require.ElementsMatch(t, []corev1.KeyToPath{
+		{Key: "downloadKey", Path: "INSTANA_DOWNLOAD_KEY"},
+		{Key: "proxyUser", Path: "INSTANA_AGENT_PROXY_USER"},
+		{Key: "proxyPassword", Path: "INSTANA_AGENT_PROXY_PASSWORD"},
+		{Key: "httpsProxy", Path: "HTTPS_PROXY"},
+		{Key: "mirrorReleaseRepoUsername", Path: "AGENT_RELEASE_REPOSITORY_MIRROR_USERNAME"},
+		{Key: "mirrorReleaseRepoPassword", Path: "AGENT_RELEASE_REPOSITORY_MIRROR_PASSWORD"},
+		{Key: "mirrorSharedRepoUsername", Path: "INSTANA_SHARED_REPOSITORY_MIRROR_USERNAME"},
+		{Key: "mirrorSharedRepoPassword", Path: "INSTANA_SHARED_REPOSITORY_MIRROR_PASSWORD"},
+	}, optional.Items)
 }
 
 func TestVolumeBuilderK8SensorSecretsVolume(t *testing.T) {
@@ -439,7 +469,10 @@ func TestVolumeBuilderK8SensorSecretsVolume(t *testing.T) {
 							actualVolumes[0].VolumeSource.Secret.SecretName,
 						)
 					} else if test.instanaAgent.Name != "" {
-						assertions.Equal(test.instanaAgent.Name, actualVolumes[0].VolumeSource.Secret.SecretName)
+						assertions.Equal(
+							test.instanaAgent.Name,
+							actualVolumes[0].VolumeSource.Secret.SecretName,
+						)
 					}
 
 					// Verify items count

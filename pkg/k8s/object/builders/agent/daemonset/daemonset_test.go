@@ -28,6 +28,38 @@ import (
 	"github.com/instana/instana-agent-operator/pkg/pointer"
 )
 
+func TestExternalKeysSecretDefaultMounts(t *testing.T) {
+	agent := &instanav1.InstanaAgent{}
+	agent.Spec.Agent.KeysSecret = "agent-keys"
+	agent.Default()
+	builder := NewDaemonSetBuilder(agent, false, nil, false).(*daemonSetBuilder)
+	volumes, mounts := builder.getVolumes()
+	require.Contains(t, mounts, corev1.VolumeMount{
+		Name: "instana-secrets", MountPath: constants.InstanaSecretsDirectory, ReadOnly: true,
+	})
+	for _, v := range builder.getEnvVars() {
+		require.NotEqual(t, constants.SecretFileAgentKey, v.Name)
+		require.NotEqual(t, constants.SecretFileDownloadKey, v.Name)
+	}
+	for _, v := range volumes {
+		if v.Name != "instana-secrets" {
+			continue
+		}
+		require.NotNil(t, v.Projected)
+		for _, source := range v.Projected.Sources {
+			require.NotNil(t, source.Secret)
+			require.Equal(t, "agent-keys", source.Secret.Name)
+			for _, item := range source.Secret.Items {
+				if item.Path == constants.SecretFileDownloadKey {
+					require.Equal(t, "downloadKey", item.Key)
+					return
+				}
+			}
+		}
+	}
+	t.Fatal("defaulted DaemonSet must project the external download key")
+}
+
 func TestDaemonSetBuilder_getPodTemplateLabels(t *testing.T) {
 	for _, test := range []struct {
 		name              string

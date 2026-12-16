@@ -350,47 +350,65 @@ func (v *volumeBuilder) secretsVolume() (*corev1.Volume, *corev1.VolumeMount) {
 		return nil, nil
 	}
 
-	volumeName := "instana-secrets"
-	secretName := v.instanaAgent.Spec.Agent.KeysSecret
-	if secretName == "" {
-		secretName = v.instanaAgent.Name
+	if name := v.instanaAgent.Spec.Agent.KeysSecret; name != "" {
+		return externalSecretsVolume(name, v.backendResourceSuffix)
 	}
 
-	var items []corev1.KeyToPath
-	var optional *bool
-	if v.instanaAgent.Spec.Agent.KeysSecret != "" {
-		agentKeySecretKey := constants.AgentKey + v.backendResourceSuffix
-		items = append(items,
-			corev1.KeyToPath{
-				Key:  agentKeySecretKey,
-				Path: constants.SecretFileAgentKey,
-			},
-			corev1.KeyToPath{
-				Key:  constants.DownloadKey,
-				Path: constants.SecretFileDownloadKey,
-			},
-		)
-		optional = pointer.To(true)
-	}
+	return agentSecretsVolume(corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{
+		SecretName:  v.instanaAgent.Name,
+		DefaultMode: pointer.To[int32](0400),
+	}})
+}
 
-	volume := corev1.Volume{
-		Name: volumeName,
-		VolumeSource: corev1.VolumeSource{
-			Secret: &corev1.SecretVolumeSource{
-				SecretName:  secretName,
-				DefaultMode: pointer.To[int32](0400), // Read-only for owner
-				Items:       items,
-				Optional:    optional,
+func externalSecretsVolume(name, suffix string) (*corev1.Volume, *corev1.VolumeMount) {
+	// Optional applies to an entire projection. Keep the agent key required even
+	// when the Secret contains none of the optional credentials.
+	ref := corev1.LocalObjectReference{Name: name}
+	required := &corev1.SecretProjection{
+		LocalObjectReference: ref,
+		Items: []corev1.KeyToPath{
+			{Key: constants.AgentKey + suffix, Path: constants.SecretFileAgentKey},
+		},
+	}
+	credentials := &corev1.SecretProjection{
+		LocalObjectReference: ref,
+		Optional:             pointer.To(true),
+		Items: []corev1.KeyToPath{
+			{Key: constants.DownloadKey, Path: constants.SecretFileDownloadKey},
+			{Key: constants.SecretKeyProxyUser, Path: constants.SecretFileProxyUser},
+			{Key: constants.SecretKeyProxyPassword, Path: constants.SecretFileProxyPassword},
+			{Key: constants.SecretKeyHttpsProxy, Path: constants.SecretFileHttpsProxy},
+			{
+				Key:  constants.SecretKeyMirrorReleaseRepoUsername,
+				Path: constants.SecretFileMirrorReleaseRepoUsername,
+			},
+			{
+				Key:  constants.SecretKeyMirrorReleaseRepoPassword,
+				Path: constants.SecretFileMirrorReleaseRepoPassword,
+			},
+			{
+				Key:  constants.SecretKeyMirrorSharedRepoUsername,
+				Path: constants.SecretFileMirrorSharedRepoUsername,
+			},
+			{
+				Key:  constants.SecretKeyMirrorSharedRepoPassword,
+				Path: constants.SecretFileMirrorSharedRepoPassword,
 			},
 		},
 	}
-	volumeMount := corev1.VolumeMount{
-		Name:      volumeName,
+	return agentSecretsVolume(corev1.VolumeSource{Projected: &corev1.ProjectedVolumeSource{
+		DefaultMode: pointer.To[int32](0400),
+		Sources:     []corev1.VolumeProjection{{Secret: required}, {Secret: credentials}},
+	}})
+}
+
+func agentSecretsVolume(source corev1.VolumeSource) (*corev1.Volume, *corev1.VolumeMount) {
+	const name = "instana-secrets"
+	return &corev1.Volume{Name: name, VolumeSource: source}, &corev1.VolumeMount{
+		Name:      name,
 		MountPath: constants.InstanaSecretsDirectory,
 		ReadOnly:  true,
 	}
-
-	return &volume, &volumeMount
 }
 
 func (v *volumeBuilder) etcdCAVolume() (*corev1.Volume, *corev1.VolumeMount) {

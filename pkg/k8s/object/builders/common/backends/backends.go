@@ -5,6 +5,27 @@
 
 package backend
 
+import (
+	instanav1 "github.com/instana/instana-agent-operator/api/v1"
+	"github.com/instana/instana-agent-operator/pkg/k8s/object/builders/common/constants"
+)
+
+// ProxyCredentials resolves a complete pair for the operator-rendered Backend-N.cfg.
+// Never combine a username from one source with a password from another.
+func ProxyCredentials(
+	agent *instanav1.BaseAgentSpec,
+	mounts *bool,
+	data map[string][]byte,
+) (string, string) {
+	if agent.KeysSecret != "" && agent.ProxyHost != "" && (mounts == nil || *mounts) {
+		user, password := data[constants.SecretKeyProxyUser], data[constants.SecretKeyProxyPassword]
+		if len(user) > 0 && len(password) > 0 {
+			return string(user), string(password)
+		}
+	}
+	return agent.ProxyUser, agent.ProxyPassword
+}
+
 func NewK8SensorBackend(
 	ResourceSuffix string,
 	EndpointKey string,

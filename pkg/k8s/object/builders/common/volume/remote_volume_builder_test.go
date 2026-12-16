@@ -48,29 +48,7 @@ func TestRemoteVolumeBuilder_SecretsVolume(t *testing.T) {
 		require.Len(t, volumes, 1)
 		require.Len(t, mounts, 1)
 
-		volume := volumes[0]
-		assert.Equal(t, "instana-secrets", volume.Name)
-		assert.Equal(t, "test-secret", volume.Secret.SecretName)
-		assert.Equal(t, pointer.To(true), volume.Secret.Optional)
-		assert.NotNil(t, volume.Secret.Items)
-
-		foundAgentKey := false
-		foundDownloadKey := false
-		for _, item := range volume.Secret.Items {
-			if item.Key == constants.AgentKey && item.Path == constants.SecretFileAgentKey {
-				foundAgentKey = true
-			}
-			if item.Key == constants.DownloadKey && item.Path == constants.SecretFileDownloadKey {
-				foundDownloadKey = true
-			}
-		}
-		assert.True(t, foundAgentKey, "Agent key mapping not found")
-		assert.True(t, foundDownloadKey, "Download key mapping not found")
-
-		mount := mounts[0]
-		assert.Equal(t, "instana-secrets", mount.Name)
-		assert.Equal(t, constants.InstanaSecretsDirectory, mount.MountPath)
-		assert.True(t, mount.ReadOnly)
+		checkExternalSecrets(t, volumes[0], mounts[0], "test-secret", "key")
 	})
 
 	// Test case 1b: with inline downloadKey and no KeysSecret
@@ -95,7 +73,7 @@ func TestRemoteVolumeBuilder_SecretsVolume(t *testing.T) {
 		volume := volumes[0]
 		assert.Equal(t, "instana-secrets", volume.Name)
 		assert.Equal(t, "test-agent", volume.Secret.SecretName)
-		assert.Equal(t, pointer.To(true), volume.Secret.Optional)
+		assert.Equal(t, pointer.To(false), volume.Secret.Optional)
 		assert.NotNil(t, volume.Secret.Items)
 
 		foundAgentKey := false
@@ -132,7 +110,7 @@ func TestRemoteVolumeBuilder_SecretsVolume(t *testing.T) {
 		volume := volumes[0]
 		assert.Equal(t, "instana-secrets", volume.Name)
 		assert.Equal(t, "test-agent", volume.Secret.SecretName)
-		assert.Equal(t, pointer.To(true), volume.Secret.Optional)
+		assert.Equal(t, pointer.To(false), volume.Secret.Optional)
 
 		foundDownloadKey := false
 		for _, item := range volume.Secret.Items {
@@ -181,7 +159,6 @@ func TestRemoteVolumeBuilder_SecretsVolume(t *testing.T) {
 			},
 			Spec: instanav1.InstanaAgentRemoteSpec{
 				Agent: instanav1.BaseAgentSpec{
-					KeysSecret:    "test-secret",
 					ProxyHost:     "proxy.example.com",
 					ProxyUser:     "proxyuser",
 					ProxyPassword: "proxypass",
@@ -229,7 +206,6 @@ func TestRemoteVolumeBuilder_SecretsVolume(t *testing.T) {
 			},
 			Spec: instanav1.InstanaAgentRemoteSpec{
 				Agent: instanav1.BaseAgentSpec{
-					KeysSecret:                "test-secret",
 					MirrorReleaseRepoUsername: "releaseuser",
 					MirrorReleaseRepoPassword: "releasepass",
 					MirrorSharedRepoUsername:  "shareduser",

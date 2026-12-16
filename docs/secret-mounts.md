@@ -93,7 +93,15 @@ When using the Secret Mounts feature, the following secret keys are mapped to sp
 | mirrorSharedRepoUsername | `/opt/instana/agent/etc/instana/secrets/INSTANA_SHARED_REPOSITORY_MIRROR_USERNAME` |
 | mirrorSharedRepoPassword | `/opt/instana/agent/etc/instana/secrets/INSTANA_SHARED_REPOSITORY_MIRROR_PASSWORD` |
 
-This mapping ensures that the agent can find the secrets at the expected file paths, regardless of the key names used in the Kubernetes Secret. When using an external Secret (`keysSecret`), optional keys like `downloadKey` do not need to be present; if omitted, the corresponding secret file is not mounted and the agent container falls back to its default behavior (e.g. using the agent key for Maven downloads).
+With `spec.agent.keysSecret`, the agent DaemonSet and remote agent Deployment require the Secret and its `key` entry.
+The other entries in the table are optional. Kubernetes mounts only the listed files that are present.
+If `downloadKey` is absent, the agent uses `key` for Maven downloads. Restart agent pods after rotating keys so the
+entrypoint regenerates `mvn-settings.xml`.
+
+Configure the proxy host and mirror URLs in the CR. With `spec.agent.proxyHost` set, the operator also uses a complete
+`proxyUser` and `proxyPassword` pair from the external Secret in each generated `Backend-N.cfg`, in preference to
+inline credentials. For the Kubernetes sensor, provide `httpsProxy` as the full proxy URL when configuring a proxy
+host (see below).
 
 ## Compatibility
 
