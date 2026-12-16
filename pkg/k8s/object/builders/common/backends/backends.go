@@ -11,13 +11,13 @@ import (
 )
 
 // ProxyCredentials resolves a complete pair for the operator-rendered Backend-N.cfg.
-// Never combine a username from one source with a password from another.
+// The cfg files are always rendered by the operator (the agent entrypoint only symlinks them), so the result
+// must not depend on UseSecretMounts. Never combine a username from one source with a password from another.
 func ProxyCredentials(
 	agent *instanav1.BaseAgentSpec,
-	mounts *bool,
 	data map[string][]byte,
 ) (string, string) {
-	if agent.KeysSecret != "" && agent.ProxyHost != "" && (mounts == nil || *mounts) {
+	if agent.KeysSecret != "" && agent.ProxyHost != "" {
 		user, password := data[constants.SecretKeyProxyUser], data[constants.SecretKeyProxyPassword]
 		if len(user) > 0 && len(password) > 0 {
 			return string(user), string(password)

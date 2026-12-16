@@ -283,6 +283,58 @@ func TestAgentSecretConfigBuild(t *testing.T) {
 			},
 		},
 		{
+			name: "Should render the external proxy credentials in all Backend-N.cfg regardless of UseSecretMounts",
+			agent: instanav1.InstanaAgent{
+				ObjectMeta: objectMeta,
+				Spec: instanav1.InstanaAgentSpec{
+					UseSecretMounts: pointer.To(false),
+					Agent: instanav1.BaseAgentSpec{
+						ProxyHost:    "proxy-host-value",
+						ProxyPort:    "proxy-port-value",
+						KeysSecret:   objectMeta.Name,
+						EndpointHost: "main-backend-host",
+						EndpointPort: "main-backend-port",
+						AdditionalBackends: []instanav1.BackendSpec{
+							{
+								EndpointHost: "additional-backend-1-host",
+								EndpointPort: "additional-backend-1-port",
+							},
+						},
+					},
+					OpenTelemetry: otlp,
+				},
+			},
+			keysSecret: &corev1.Secret{
+				Type:       corev1.SecretTypeOpaque,
+				TypeMeta:   secretType,
+				ObjectMeta: objectMeta,
+				Data: map[string][]byte{
+					"key":           []byte("key-from-secret"),
+					"key-1":         []byte("key-1-from-secret"),
+					"proxyUser":     []byte("proxy-user-value"),
+					"proxyPassword": []byte("proxy-password-value"),
+				},
+			},
+			k8sBackends: []backend.K8SensorBackend{
+				{
+					EndpointHost: "main-backend-host",
+					EndpointPort: "main-backend-port",
+				},
+				{
+					ResourceSuffix: "-1",
+					EndpointHost:   "additional-backend-1-host",
+					EndpointPort:   "additional-backend-1-port",
+				},
+			},
+			expected: map[string][]byte{
+				"configuration-disable-kubernetes-sensor.yaml": []byte("com.instana.plugin.kubernetes:\n    enabled: false\n"),
+				"configuration-opentelemetry.yaml":             []byte("com.instana.plugin.opentelemetry:\n    enabled: false\n"),
+				"com.instana.agent.main.sender.Backend-1.cfg":  []byte("host=main-backend-host\nport=main-backend-port\nprotocol=HTTP/2\nkey=key-from-secret\nproxy.type=HTTP\nproxy.host=proxy-host-value\nproxy.port=proxy-port-value\nproxy.user=proxy-user-value\nproxy.password=proxy-password-value\n"),
+				"com.instana.agent.main.sender.Backend-2.cfg":  []byte("host=additional-backend-1-host\nport=additional-backend-1-port\nprotocol=HTTP/2\nkey=key-1-from-secret\nproxy.type=HTTP\nproxy.host=proxy-host-value\nproxy.port=proxy-port-value\nproxy.user=proxy-user-value\nproxy.password=proxy-password-value\n"),
+			},
+		},
+
+		{
 			name: "Should use the v1.Secret provided key in the Backend-1.cfg when keysSecret has been specified",
 			agent: instanav1.InstanaAgent{
 				ObjectMeta: objectMeta,

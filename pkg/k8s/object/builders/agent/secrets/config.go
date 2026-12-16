@@ -162,7 +162,7 @@ func (c *configBuilder) backendConfig() (map[string][]byte, error) {
 		if c.Spec.Agent.ProxyUseDNS {
 			lines = append(lines, toInlineVariable("proxy.dns", strconv.FormatBool(c.Spec.Agent.ProxyUseDNS)))
 		}
-		user, password := backends.ProxyCredentials(&c.Spec.Agent, c.Spec.UseSecretMounts, c.keysSecret.Data)
+		user, password := backends.ProxyCredentials(&c.Spec.Agent, c.keysSecret.Data)
 		if user != "" && password != "" {
 			lines = append(
 				lines,

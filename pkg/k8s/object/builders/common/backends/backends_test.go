@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	instanav1 "github.com/instana/instana-agent-operator/api/v1"
-	"github.com/instana/instana-agent-operator/pkg/pointer"
 )
 
 func TestProxyCredentials(t *testing.T) {
@@ -24,16 +23,18 @@ func TestProxyCredentials(t *testing.T) {
 		"proxyUser":     []byte("external-user"),
 		"proxyPassword": []byte("external-pass"),
 	}
-	user, password := ProxyCredentials(agent, nil, data)
+	user, password := ProxyCredentials(agent, data)
 	require.Equal(t, "external-user", user)
 	require.Equal(t, "external-pass", password)
 
-	user, password = ProxyCredentials(agent, pointer.To(false), data)
+	delete(data, "proxyPassword")
+	user, password = ProxyCredentials(agent, data)
 	require.Equal(t, "inline-user", user)
 	require.Equal(t, "inline-pass", password)
 
-	delete(data, "proxyPassword")
-	user, password = ProxyCredentials(agent, pointer.To(true), data)
+	agent.KeysSecret = ""
+	data["proxyPassword"] = []byte("external-pass")
+	user, password = ProxyCredentials(agent, data)
 	require.Equal(t, "inline-user", user)
 	require.Equal(t, "inline-pass", password)
 }
