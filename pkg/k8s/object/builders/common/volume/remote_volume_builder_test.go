@@ -25,39 +25,57 @@ import (
 
 	instanav1 "github.com/instana/instana-agent-operator/api/v1"
 	"github.com/instana/instana-agent-operator/pkg/k8s/object/builders/common/constants"
+	"github.com/instana/instana-agent-operator/pkg/pointer"
 )
 
 func TestRemoteVolumeBuilder_SecretsVolume(t *testing.T) {
-	// Test case 1: useSecretMounts is true (default)
-	t.Run("with useSecretMounts enabled", func(t *testing.T) {
-		// Setup
+	// Test case 1a: with KeysSecret and no inline downloadKey
+	t.Run("with KeysSecret and no inline downloadKey", func(t *testing.T) {
 		agent := &instanav1.InstanaAgentRemote{
 			ObjectMeta: metav1.ObjectMeta{
 				Name: "test-agent",
 			},
 			Spec: instanav1.InstanaAgentRemoteSpec{
 				Agent: instanav1.BaseAgentSpec{
-					KeysSecret:  "test-secret",
-					DownloadKey: "test-download-key", // Add download key for this test
+					KeysSecret: "test-secret",
 				},
 			},
 		}
 		builder := NewVolumeBuilderRemote(agent)
 
-		// Execute
 		volumes, mounts := builder.Build(SecretsVolumeRemote)
 
-		// Verify
 		require.Len(t, volumes, 1)
 		require.Len(t, mounts, 1)
 
-		// Check volume
+		checkExternalSecrets(t, volumes[0], mounts[0], "test-secret", "key")
+	})
+
+	// Test case 1b: with inline downloadKey and no KeysSecret
+	t.Run("with inline downloadKey and no KeysSecret", func(t *testing.T) {
+		agent := &instanav1.InstanaAgentRemote{
+			ObjectMeta: metav1.ObjectMeta{
+				Name: "test-agent",
+			},
+			Spec: instanav1.InstanaAgentRemoteSpec{
+				Agent: instanav1.BaseAgentSpec{
+					DownloadKey: "test-download-key",
+				},
+			},
+		}
+		builder := NewVolumeBuilderRemote(agent)
+
+		volumes, mounts := builder.Build(SecretsVolumeRemote)
+
+		require.Len(t, volumes, 1)
+		require.Len(t, mounts, 1)
+
 		volume := volumes[0]
 		assert.Equal(t, "instana-secrets", volume.Name)
-		assert.Equal(t, "test-secret", volume.Secret.SecretName)
+		assert.Equal(t, "test-agent", volume.Secret.SecretName)
+		assert.Equal(t, pointer.To(false), volume.Secret.Optional)
 		assert.NotNil(t, volume.Secret.Items)
 
-		// Verify key mappings
 		foundAgentKey := false
 		foundDownloadKey := false
 		for _, item := range volume.Secret.Items {
@@ -70,12 +88,41 @@ func TestRemoteVolumeBuilder_SecretsVolume(t *testing.T) {
 		}
 		assert.True(t, foundAgentKey, "Agent key mapping not found")
 		assert.True(t, foundDownloadKey, "Download key mapping not found")
+	})
 
-		// Check mount
-		mount := mounts[0]
-		assert.Equal(t, "instana-secrets", mount.Name)
-		assert.Equal(t, constants.InstanaSecretsDirectory, mount.MountPath)
-		assert.True(t, mount.ReadOnly)
+	// Test case 1c: with neither KeysSecret nor inline downloadKey
+	t.Run("with neither KeysSecret nor inline downloadKey", func(t *testing.T) {
+		agent := &instanav1.InstanaAgentRemote{
+			ObjectMeta: metav1.ObjectMeta{
+				Name: "test-agent",
+			},
+			Spec: instanav1.InstanaAgentRemoteSpec{
+				Agent: instanav1.BaseAgentSpec{},
+			},
+		}
+		builder := NewVolumeBuilderRemote(agent)
+
+		volumes, mounts := builder.Build(SecretsVolumeRemote)
+
+		require.Len(t, volumes, 1)
+		require.Len(t, mounts, 1)
+
+		volume := volumes[0]
+		assert.Equal(t, "instana-secrets", volume.Name)
+		assert.Equal(t, "test-agent", volume.Secret.SecretName)
+		assert.Equal(t, pointer.To(false), volume.Secret.Optional)
+
+		foundDownloadKey := false
+		for _, item := range volume.Secret.Items {
+			if item.Key == constants.DownloadKey {
+				foundDownloadKey = true
+			}
+		}
+		assert.False(
+			t,
+			foundDownloadKey,
+			"Download key should not be mapped when neither KeysSecret nor DownloadKey is set",
+		)
 	})
 
 	// Test case 2: useSecretMounts is false
@@ -112,7 +159,6 @@ func TestRemoteVolumeBuilder_SecretsVolume(t *testing.T) {
 			},
 			Spec: instanav1.InstanaAgentRemoteSpec{
 				Agent: instanav1.BaseAgentSpec{
-					KeysSecret:    "test-secret",
 					ProxyHost:     "proxy.example.com",
 					ProxyUser:     "proxyuser",
 					ProxyPassword: "proxypass",
@@ -160,7 +206,6 @@ func TestRemoteVolumeBuilder_SecretsVolume(t *testing.T) {
 			},
 			Spec: instanav1.InstanaAgentRemoteSpec{
 				Agent: instanav1.BaseAgentSpec{
-					KeysSecret:                "test-secret",
 					MirrorReleaseRepoUsername: "releaseuser",
 					MirrorReleaseRepoPassword: "releasepass",
 					MirrorSharedRepoUsername:  "shareduser",

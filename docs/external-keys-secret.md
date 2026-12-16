@@ -152,6 +152,9 @@ When `useSecretMounts: false`, secrets are passed as environment variables:
 When `useSecretMounts: true` (default):
 - Secrets are mounted as files in `/opt/instana/agent/etc/instana/secrets/`
 - Agent key is mounted as `/opt/instana/agent/etc/instana/secrets/INSTANA_AGENT_KEY`
+- The optional `downloadKey` is mounted as `/opt/instana/agent/etc/instana/secrets/INSTANA_DOWNLOAD_KEY`.
+  Without it, Maven downloads use the agent key.
+- See [Secret key mapping](secret-mounts.md#secret-key-mapping) for optional proxy and repository mirror credentials.
 - More secure as secrets are not exposed in the environment
 
 ## Deployment Scenarios

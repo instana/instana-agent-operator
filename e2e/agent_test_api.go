@@ -31,6 +31,7 @@ import (
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/e2e-framework/klient/k8s"
 	"sigs.k8s.io/e2e-framework/klient/k8s/resources"
 	"sigs.k8s.io/e2e-framework/klient/wait"
@@ -862,27 +863,25 @@ func UpdateAgentCr(agent *v1.InstanaAgent) e2etypes.StepFunc {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Log("Creating a new Agent CR")
+		t.Logf("Updating Agent CR %s/%s", cfg.Namespace(), agent.Name)
 
-		// Create Agent CR
 		r := client.Resources(cfg.Namespace())
 		err = v1.AddToScheme(r.GetScheme())
 		if err != nil {
 			t.Fatal("Could not add Agent CR to client scheme", err)
 		}
 
-		// First get the current resource
-		existingAgent := &v1.InstanaAgent{}
-		err = r.Get(ctx, agent.Name, cfg.Namespace(), existingAgent)
+		// The operator may update readiness status between the get and update.
+		err = retry.RetryOnConflict(retry.DefaultRetry, func() error {
+			existingAgent := &v1.InstanaAgent{}
+			if err := r.Get(ctx, agent.Name, cfg.Namespace(), existingAgent); err != nil {
+				return err
+			}
+			existingAgent.Spec = agent.Spec
+			return r.Update(ctx, existingAgent)
+		})
 		if err != nil {
-			t.Fatal("Could not get existing Agent CR", err)
-		}
-
-		// Update the existing resource
-		existingAgent.Spec = agent.Spec
-		err = r.Update(ctx, existingAgent)
-		if err != nil {
-			t.Fatal("Could not update Agent CR", err)
+			t.Fatalf("Could not update Agent CR %s/%s: %v", cfg.Namespace(), agent.Name, err)
 		}
 
 		return ctx
