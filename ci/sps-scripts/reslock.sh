@@ -3,7 +3,7 @@
 # (c) Copyright IBM Corp. 2025
 #
 # Helper script to calculate CI Server specific metadata to be used for locking.
-# When invoked, it generates a unique lock owner name from concourse meta-data and
+# When invoked, it generates a unique lock owner name from CI pipeline meta-data and
 # fetched the most recent go binary from github to execute the lock or release command. 
 set -euo pipefail
 echo "===== reslock.sh - start ====="
