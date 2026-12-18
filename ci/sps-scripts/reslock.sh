@@ -62,7 +62,8 @@ test -s "${RESLOCK_RUNNER}" || { echo "ERROR: downloaded reslock run.sh is empty
 bash -n "${RESLOCK_RUNNER}" || { echo "ERROR: downloaded reslock run.sh has syntax errors" >&2; exit 1; }
 
 if [ "${RESLOCK_COMMAND}" == "claim" ]; then
-    RESLOCK_ARGS=(claim k8s-clusters "${RESLOCK_RESOURCE_NAME}" -t 70m -w)
+    # Wait must exceed the longest possible holder: the helm e2e hard timeout (100m, see e2e-async.sh).
+    RESLOCK_ARGS=(claim k8s-clusters "${RESLOCK_RESOURCE_NAME}" -t 110m -w)
 else
     RESLOCK_ARGS=("${RESLOCK_COMMAND}" k8s-clusters "${RESLOCK_RESOURCE_NAME}")
 fi
