@@ -3,7 +3,7 @@
 # (c) Copyright IBM Corp. 2025
 #
 # Helper script to calculate CI Server specific metadata to be used for locking.
-# When invoked, it generates a unique lock owner name from concourse meta-data and
+# When invoked, it generates a unique lock owner name from CI pipeline meta-data and
 # fetched the most recent go binary from github to execute the lock or release command. 
 set -euo pipefail
 echo "===== reslock.sh - start ====="
@@ -62,7 +62,8 @@ test -s "${RESLOCK_RUNNER}" || { echo "ERROR: downloaded reslock run.sh is empty
 bash -n "${RESLOCK_RUNNER}" || { echo "ERROR: downloaded reslock run.sh has syntax errors" >&2; exit 1; }
 
 if [ "${RESLOCK_COMMAND}" == "claim" ]; then
-    RESLOCK_ARGS=(claim k8s-clusters "${RESLOCK_RESOURCE_NAME}" -t 70m -w)
+    # Wait must exceed the longest possible holder: the helm e2e hard timeout (100m, see e2e-async.sh).
+    RESLOCK_ARGS=(claim k8s-clusters "${RESLOCK_RESOURCE_NAME}" -t 110m -w)
 else
     RESLOCK_ARGS=("${RESLOCK_COMMAND}" k8s-clusters "${RESLOCK_RESOURCE_NAME}")
 fi
