@@ -32,6 +32,16 @@ COS_STATE_PATH=$(get_env cos-state-path)
 E2E_TIMESTAMP="$(date -u '+%Y%m%d%H%M%S')-$(cat /proc/sys/kernel/random/uuid)"
 LOG_FILE="${WORKSPACE}/e2e-${CLUSTER_ID}-${E2E_TIMESTAMP}.log"
 touch "${LOG_FILE}"
+# Hard wall-clock limits for `make e2e`. They are a safety net around the Go test
+# timeouts and must stay comfortably ABOVE them, otherwise the process is killed
+# before `go test` can time out and dump its goroutines:
+#   helm     charts Makefile E2E_TIMEOUT (90m); a helm run on GKE can take ~70m
+#   operator operator Makefile E2E_TIMEOUT (90m); observed runs take ~57m
+# Observed durations vary with cluster/backend load, so keep generous headroom.
+# The reslock claim wait (reslock.sh, 110m) and any SPS stage timeout (>= 120m,
+# configured in the toolchain) must in turn stay above these values.
+E2E_HELM_HARD_TIMEOUT=100m
+E2E_OPERATOR_HARD_TIMEOUT=100m
 RESLOCK_CLAIMED=false
 E2E_STATUS=failure
 BOM_JSON='{}'
@@ -327,11 +337,11 @@ elif [[ "${E2E_MODE}" == "helm" ]]; then
   # must remain compatible with the older publicly released operator.
   export EXPECT_CUSTOM_ETCD_CA=true
   echo "INSTANA_AGENT_HELM_CHART_LOCATION=${INSTANA_AGENT_HELM_CHART_LOCATION}"
-  (cd "${CHARTS_DIRECTORY}" && timeout --signal=TERM --kill-after=60s 55m make e2e) \
+  (cd "${CHARTS_DIRECTORY}" && timeout --signal=TERM --kill-after=60s "${E2E_HELM_HARD_TIMEOUT}" make e2e) \
     2>&1 | tee "${LOG_FILE}" || E2E_EXIT_CODE=$?
 else
   echo "=== Running E2E tests (mode=${E2E_MODE}) — output captured to ${LOG_FILE} ==="
-  timeout --signal=TERM --kill-after=60s 55m make e2e 2>&1 | tee "${LOG_FILE}" || E2E_EXIT_CODE=$?
+  timeout --signal=TERM --kill-after=60s "${E2E_OPERATOR_HARD_TIMEOUT}" make e2e 2>&1 | tee "${LOG_FILE}" || E2E_EXIT_CODE=$?
 fi
 
 verify_tag "${OPERATOR_MANIFEST}" "${OPERATOR_MANIFEST_DIGEST}"
